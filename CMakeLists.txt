@@ -1,10 +1,12 @@
 # Build for bare-addon-exercise. One file, two targets:
 #
-#   addon  The Bare native addon (binding.c). Built by bare-make, as in the
+#   addon  The Bare native addon (binding.c and the libuv core
+#          adde_core.c). Built by bare-make, as in the
 #          holepunchto/bare-addon template:
 #            npm install && npm run build   (or: ./addon-installer.sh --addon)
 #
-#   cli    The host command line tool addon_exercise (addon_exercise.c),
+#   cli    The host tester addon_exercise (addon_exercise.c and the libuv
+#          core adde_core.c),
 #          linked against the system libuv. No npm or Bare needed:
 #            cmake -S . -B build-cli -D ADDE_BUILD_ADDON=OFF -D ADDE_BUILD_CLI=ON
 #            cmake --build build-cli
@@ -164,12 +166,14 @@ if(ADDE_BUILD_ADDON)
     target_include_directories(${addon_exercise} SYSTEM PRIVATE ${adde_bare_includes})
   endif()
 
-  # addon_exercise.c (the libuv core) joins here after it is split from the
-  # CLI (STEP_BY_STEP.md, step 1b.1d).
+  # binding.c: the js.h glue. adde_core.c: the libuv core, shared with the
+  # CLI tester. libuv itself comes from Bare (its headers and the bare binary).
   target_sources(
     ${addon_exercise}
     PRIVATE
       binding.c
+      adde_core.c
+      adde_core.h
   )
 
   adde_target_warnings(${addon_exercise})
@@ -238,7 +242,8 @@ if(ADDE_BUILD_CLI)
     message(STATUS "libuv: ${ADDE_UV_LIBRARY} (no pkg-config)")
   endif()
 
-  add_executable(adde_cli addon_exercise.c addon_exercise.h)
+  # addon_exercise.c: the tester (main(), getopt). adde_core.c: the libuv core.
+  add_executable(adde_cli addon_exercise.c addon_exercise.h adde_core.c adde_core.h)
 
   # The program keeps its name; the target is adde_cli so it can't clash with
   # the addon target.

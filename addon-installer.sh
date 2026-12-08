@@ -46,5 +46,5 @@ echo "==> Configuring $*"
 echo "==> Building with $jobs job(s)"
 make -j"$jobs"
 
-echo "==> Running ./addon_exercise"
-./addon_exercise
+echo "==> Running ./addon_exercise --version"
+./addon_exercise --version

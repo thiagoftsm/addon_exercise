@@ -1,6 +1,10 @@
 /**
  * @file addon_exercise.c
- * @brief Command line front end and (step by step) the libuv TCP core.
+ * @brief Command line tester for the libuv TCP core (adde_core.c).
+ *
+ * Parses the options, reads the request from stdin, runs it with
+ * adde_start() and writes the response to stdout. Built only by the CMake CLI
+ * target (ADDE_BUILD_CLI=ON), never into the Bare addon.
  *
  * Public functions are documented in addon_exercise.h.
  */
@@ -12,6 +16,11 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 /* Defined by CMakeLists.txt from the project version. */
 #ifndef PACKAGE_VERSION
@@ -171,20 +180,91 @@ adde_parse(adde_options_t *opts, int argc, char *argv[]) {
   return ADDE_PARSE_RUN;
 }
 
+/* Request ---------------------------------------------------------------- */
+
+/**
+ * @brief Read a whole stream into a new buffer.
+ *
+ * @param out_len Output: number of bytes read. Only written on success.
+ * @param f       Stream to read until EOF.
+ *
+ * @return A malloc()ed buffer (free() it), or @c NULL on read or memory
+ *         error. An empty stream gives a valid buffer and 0.
+ */
+static char *
+adde_read_all(size_t *out_len, FILE *f) {
+  size_t cap = 4096, len = 0;
+  char *buf = (char *) malloc(cap);
+  if (buf == NULL) return NULL;
+
+  for (;;) {
+    if (len == cap) {
+      char *next = (char *) realloc(buf, cap *= 2);
+      if (next == NULL) {
+        free(buf);
+        return NULL;
+      }
+      buf = next;
+    }
+
+    size_t n = fread(buf + len, 1, cap - len, f);
+    len += n;
+
+    if (n == 0) {
+      if (ferror(f)) {
+        free(buf);
+        return NULL;
+      }
+      break;
+    }
+  }
+
+  *out_len = len;
+  return buf;
+}
+
+/**
+ * @brief Core callback: write each received chunk to stdout as it arrives.
+ *
+ * @param cat  The request.
+ * @param data Bytes received.
+ * @param len  Number of bytes.
+ */
+static void
+adde_on_read(adde_cat_t *cat, const char *data, size_t len) {
+  fwrite(data, 1, len, stdout);
+}
+
+/**
+ * @brief Core callback: report a failure on stderr and set the exit status.
+ *
+ * @param cat    The request; @c cat->data points to the exit status.
+ * @param status 0 for a clean close, otherwise a libuv error code.
+ */
+static void
+adde_on_close(adde_cat_t *cat, int status) {
+  int *exit_code = (int *) cat->data;
+
+  if (status < 0) {
+    fprintf(stderr, "addon_exercise: %s: %s\n", uv_err_name(status), uv_strerror(status));
+    *exit_code = 1;
+  }
+}
+
 /* Main ------------------------------------------------------------------- */
 
 /**
  * @brief Program entry point.
  *
- * Parses the command line with adde_parse() and runs the libuv event loop.
- * For now it only prints the parsed options; the TCP request comes in the
- * next steps.
+ * Parses the command line with adde_parse(), reads the request from stdin,
+ * runs it on the default libuv loop with adde_start() (adde_core.h) and
+ * writes the response to stdout.
  *
  * @param argc Argument count.
  * @param argv Argument vector.
  *
- * @return 0 on success (or after @c --help / @c --version), 1 if the event
- *         loop could not be closed, 2 on a usage error.
+ * @return 0 on success (or after @c --help / @c --version), 1 on a network
+ *         or I/O error, 2 on a usage error (including an invalid address).
  */
 int
 main(int argc, char *argv[]) {
@@ -200,14 +280,38 @@ main(int argc, char *argv[]) {
     return 2;
   }
 
-  /* Nothing is processed yet: show what was parsed. */
-  printf("ip=%s port=%d timeout=%llu half_close=%s\n",
-         opts.ip, opts.port, (unsigned long long) opts.timeout_ms, opts.half_close ? "yes" : "no");
+#ifdef _WIN32
+  /* Keep \r\n and binary bytes intact. */
+  _setmode(_fileno(stdin), _O_BINARY);
+  _setmode(_fileno(stdout), _O_BINARY);
+#endif
 
+  size_t payload_len = 0;
+  char *payload = adde_read_all(&payload_len, stdin);
+  if (payload == NULL) {
+    fprintf(stderr, "%s: failed to read stdin\n", argv[0]);
+    return 1;
+  }
+
+  int exit_code = 0;
   uv_loop_t *loop = uv_default_loop();
 
-  /* Nothing is scheduled yet, so uv_run returns immediately. */
+  adde_cat_t cat;
+  cat.data = &exit_code;
+
+  int err = adde_start(&cat, loop, opts.ip, opts.port, payload, payload_len, opts.timeout_ms, opts.half_close ? ADDE_HALF_CLOSE : 0, adde_on_read, adde_on_close);
+  if (err < 0) {
+    fprintf(stderr, "%s: cannot connect to %s port %d: %s\n", argv[0], opts.ip, opts.port, uv_strerror(err));
+    free(payload);
+    return 2;
+  }
+
   uv_run(loop, UV_RUN_DEFAULT);
 
-  return uv_loop_close(loop) == 0 ? 0 : 1;
+  if (uv_loop_close(loop) != 0) exit_code = 1;
+
+  if (fflush(stdout) != 0) exit_code = 1;
+  free(payload);
+
+  return exit_code;
 }

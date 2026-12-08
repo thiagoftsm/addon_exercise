@@ -18,6 +18,8 @@
 #include <stdio.h>
 #include <uv.h>
 
+#include "adde_core.h" /* the libuv TCP core this tester runs */
+
 /**
  * @name Command line defaults
  * Values used when an option is not given.

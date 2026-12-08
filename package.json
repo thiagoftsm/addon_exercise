@@ -1,6 +1,26 @@
 {
   "private": true,
   "name": "bare-addon-exercise",
+  "version": "0.1.0",
+  "description": "Fetch data from an IP address over TCP with a libuv native addon for Bare",
+  "exports": {
+    "./package": "./package.json",
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "binding.c",
+    "binding.js",
+    "CMakeLists.txt",
+    "prebuilds"
+  ],
+  "addon": true,
+  "scripts": {
+    "build": "bare-make generate && bare-make build && bare-make install",
+    "format": "prettier --write .",
+    "lint": "prettier --check .",
+    "test": "brittle-bare test.js"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/holepunchto/bare-addon-exercise.git"
@@ -12,6 +32,10 @@
   },
   "homepage": "https://github.com/holepunchto/bare-addon-exercise#readme",
   "devDependencies": {
+    "bare": "^1.40.0",
+    "bare-make": "^2.1.2",
+    "brittle": "^3.19.1",
+    "cmake-bare": "^1.19.1",
     "prettier": "^3.3.3",
     "prettier-config-standard": "^7.0.0"
   }

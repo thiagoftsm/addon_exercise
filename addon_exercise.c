@@ -5,10 +5,6 @@
  * Public functions are documented in addon_exercise.h.
  */
 
-#ifdef HAVE_CONFIG_H
-#include "config.h" /* PACKAGE_VERSION, HAVE_GETOPT_LONG_ONLY */
-#endif
-
 #include "addon_exercise.h"
 
 #include <errno.h>
@@ -16,6 +12,11 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Defined by CMakeLists.txt from the project version. */
+#ifndef PACKAGE_VERSION
+#define PACKAGE_VERSION "unknown"
+#endif
 
 /* Help ------------------------------------------------------------------- */
 

@@ -1,2 +1,26 @@
 node_modules/
 package-lock.json
+# autotools
+Makefile
+Makefile.in
+aclocal.m4
+autom4te.cache/
+build-aux/
+config.h
+config.h.in
+config.h.in~
+config.log
+config.status
+configure
+configure~
+stamp-h1
+.deps/
+.dirstamp
+*.o
+*.obj
+/addon_exercise
+/addon_exercise.exe
+
+# bare-make
+build/
+prebuilds/

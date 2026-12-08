@@ -31,7 +31,7 @@ The script:
 1. generates `./configure` with `autoreconf -fi` (only when it's missing or older than `configure.ac` / `Makefile.am`)
 2. runs `./configure`
 3. runs `make` in parallel
-4. runs `./addon_exercise`
+4. runs `./addon_exercise --version`
 
 It accepts these options:
 
@@ -48,8 +48,27 @@ CC=clang ./addon-installer.sh            # pick the compiler
 autoreconf -fi
 ./configure
 make
-./addon_exercise
+./addon_exercise --help
 ```
+
+### Usage
+
+```sh
+printf 'GET / HTTP/1.1\r\nHost: cloudflare.com\r\nConnection: close\r\n\r\n' \
+  | ./addon_exercise --ip 1.1.1.1 --port 80 --timeout 5000
+```
+
+| Option | Meaning |
+|---|---|
+| `-i`, `--ip ADDRESS` | IPv4 or IPv6 literal (required) |
+| `-p`, `--port PORT` | TCP port, 1–65535 (required) |
+| `-t`, `--timeout MS` | Idle timeout in milliseconds (default 0: none) |
+| `-s`, `--half-close` | Shut down the write side after sending |
+| `-h`, `--help` / `-v`, `--version` | Show help or versions |
+
+Options are parsed with `getopt_long_only()`, so long options also work with a single dash (`-ip`, `-port`). Exit codes: `0` success, `2` usage error.
+
+> Work in progress: the program currently only parses and prints its options.
 
 ### configure options
 

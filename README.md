@@ -18,50 +18,67 @@ For more details on creating native addons for Bare, including a complete projec
 
 ## Building
 
-The C core is built with autotools. It links against [libuv](https://libuv.org), and the build turns on strict compiler warnings with `-Werror`.
+The project is built only with CMake, from one `CMakeLists.txt` with two targets. Both turn on strict compiler warnings with `-Werror`.
 
-### Quick build
+| Target | What it is | Output |
+|---|---|---|
+| Bare addon | `binding.c`, loaded by `index.js` | `prebuilds/<platform>-<arch>/bare-addon-exercise.bare` |
+| Host CLI | `addon_exercise`, linked against the system [libuv](https://libuv.org) | `build-cli/addon_exercise` |
+
+### Quick build: `addon-installer.sh`
 
 ```sh
-./addon-installer.sh
+./addon-installer.sh          # build both: the CLI first, then the addon
+./addon-installer.sh --test   # also run the addon tests (npm test)
 ```
 
-The script:
+| Option | Effect |
+|---|---|
+| `--cli` | Build only the host CLI (CMake 3.20+, a C compiler, libuv) |
+| `--addon` | Build only the Bare addon (Node.js/npm, CMake 4.0+). Runs `npm install` first if needed. |
+| `--test` | After building, run `build-cli/addon_exercise --version` and `npm test` |
+| `--clean` | Remove every build output: `build-cli/`, `build/`, `prebuilds/` |
+| `-h`, `--help` | Show usage |
+| other arguments | Passed to cmake, e.g. `-D ADDE_WERROR=OFF`, `-D ADDE_ANALYZER=ON`, `--fresh` |
 
-1. generates `./configure` with `autoreconf -fi` (only when it's missing or older than `configure.ac` / `Makefile.am`)
-2. runs `./configure`
-3. runs `make` in parallel
-4. runs `./addon_exercise --version`
+For the addon, which is built by `bare-make`:
+- the script passes on only the `-D NAME=VALUE` definitions
+- `--fresh` becomes bare-make's `--no-cache`
+- other cmake arguments are skipped, with a message
 
-It accepts these options:
+Pick the CLI compiler with `CC`: `CC=clang ./addon-installer.sh --cli --fresh`.
+
+### Bare addon: manual build
 
 ```sh
-./addon-installer.sh --disable-werror    # extra arguments go to ./configure
-./addon-installer.sh --enable-analyzer   # also run GCC's static analyzer (-fanalyzer)
-CC=clang ./addon-installer.sh            # pick the compiler
-./addon-installer.sh --clean             # remove every generated file
+npm install      # brittle, cmake-bare, bare-make and the bare runtime, all local
+npm run build    # bare-make generate && bare-make build && bare-make install
+npm test         # brittle-bare test.js
 ```
 
-### Manual build
+The result is `prebuilds/<platform>-<arch>/bare-addon-exercise.bare`. `bare-make` downloads its own clang and the Bare headers.
+- It needs CMake 4.0 or newer.
+- On Windows it builds with `clang-cl`, which also needs Visual Studio Build Tools and the Windows SDK.
+
+### Host CLI: manual build
 
 ```sh
-autoreconf -fi
-./configure
-make
-./addon_exercise --help
+cmake -S . -B build-cli -D ADDE_BUILD_ADDON=OFF -D ADDE_BUILD_CLI=ON
+cmake --build build-cli
+./build-cli/addon_exercise --help
 ```
 
 ### Usage
 
 ```sh
 printf 'GET / HTTP/1.1\r\nHost: cloudflare.com\r\nConnection: close\r\n\r\n' \
-  | ./addon_exercise --ip 1.1.1.1 --port 80 --no-half-close
+  | ./build-cli/addon_exercise --ip 1.1.1.1 --port 80 --no-half-close
 ```
 
 Every option is optional. Without any, the program connects to `127.0.0.1:18888` with a 5 second idle timeout, and half-closes after sending:
 
 ```sh
-./addon_exercise < request          # same as: --ip 127.0.0.1 --port 18888 --timeout 5000 --half-close
+./build-cli/addon_exercise < request   # same as: --ip 127.0.0.1 --port 18888 --timeout 5000 --half-close
 ```
 
 | Option | Meaning | Default |
@@ -91,15 +108,19 @@ Some servers treat the half-close as a hang-up and close the connection **withou
 
 > Work in progress: the program currently only parses and prints its options.
 
-### configure options
+### CMake options
 
-| Option | Effect |
-|---|---|
-| `--disable-werror` | Report warnings without failing the build |
-| `--enable-analyzer` | Compile with `-fanalyzer` (GCC only, slow) |
-| `UV_CFLAGS=... UV_LIBS=...` | Use a libuv that pkg-config can't find |
+| Option | Default | Effect |
+|---|---|---|
+| `ADDE_BUILD_ADDON` | `ON` | Build the Bare addon (needs `npm install`) |
+| `ADDE_BUILD_CLI` | `OFF` | Build the host CLI |
+| `ADDE_WERROR` | `ON` | Treat warnings as errors |
+| `ADDE_ANALYZER` | `OFF` | Compile with `-fanalyzer` (GCC only, slow) |
+| `ADDE_UV_INCLUDE_DIR`, `ADDE_UV_LIBRARY` | | Use a libuv that pkg-config can't find |
 
-If pkg-config isn't available, configure looks for the library directly (`-luv`) and adds the system libraries the host needs. That covers Linux, the BSDs, macOS and Windows.
+The warning flags are probed one by one, so GCC and Clang each get only those they support. With `clang-cl` or MSVC the build uses `/W4` instead.
+
+If pkg-config isn't available, CMake looks for the library directly (`uv`) and adds the system libraries the host needs. That covers Linux, the BSDs, macOS and Windows.
 
 ### Development plan
 

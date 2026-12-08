@@ -55,18 +55,39 @@ make
 
 ```sh
 printf 'GET / HTTP/1.1\r\nHost: cloudflare.com\r\nConnection: close\r\n\r\n' \
-  | ./addon_exercise --ip 1.1.1.1 --port 80 --timeout 5000
+  | ./addon_exercise --ip 1.1.1.1 --port 80 --no-half-close
 ```
 
-| Option | Meaning |
-|---|---|
-| `-i`, `--ip ADDRESS` | IPv4 or IPv6 literal (required) |
-| `-p`, `--port PORT` | TCP port, 1–65535 (required) |
-| `-t`, `--timeout MS` | Idle timeout in milliseconds (default 0: none) |
-| `-s`, `--half-close` | Shut down the write side after sending |
-| `-h`, `--help` / `-v`, `--version` | Show help or versions |
+Every option is optional. Without any, the program connects to `127.0.0.1:18888` with a 5 second idle timeout, and half-closes after sending:
+
+```sh
+./addon_exercise < request          # same as: --ip 127.0.0.1 --port 18888 --timeout 5000 --half-close
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `-i`, `--ip ADDRESS` | IPv4 or IPv6 literal. No DNS lookup, so use `127.0.0.1` or `::1`, not `localhost`. | `127.0.0.1` |
+| `-p`, `--port PORT` | TCP port, 1–65535 | `18888` |
+| `-t`, `--timeout MS` | Idle timeout in milliseconds; `0` disables it | `5000` (5 s) |
+| `-s`, `--half-close` | Shut down the write side after sending (see below) | on |
+| `-S`, `--no-half-close` | Keep the write side open after sending (like `ncat --no-shutdown`) | |
+| `-h`, `--help` / `-v`, `--version` | Show help or versions | |
+
+The defaults are defined as `ADDE_DEFAULT_*` in `addon_exercise.h`, and `--help` shows the same values.
 
 Options are parsed with `getopt_long_only()`, so long options also work with a single dash (`-ip`, `-port`). Exit codes: `0` success, `2` usage error.
+
+**Half-close is on by default, as in common netcat-style tools.** After writing the request, the program tells the server it has finished sending (`uv_shutdown`), then keeps reading until the server closes the connection. We tested how other tools behave by default on 2026-12-08:
+
+| Tool | Half-closes by default? |
+|---|---|
+| `ncat` (Nmap) | yes; `--no-shutdown` turns it off |
+| `socat` | yes |
+| traditional `nc` (`-q`) | yes |
+| Node `socket.end(data)` | yes |
+| `curl` and other HTTP clients | no |
+
+Some servers treat the half-close as a hang-up and close the connection **without replying**. Cloudflare's `1.1.1.1:80` is one: with the default you get an empty response, and with `--no-half-close` you get `301 Moved Permanently`. `ncat`, `socat` and `nc` get nothing from it either. When a server returns nothing, try again with `--no-half-close`.
 
 > Work in progress: the program currently only parses and prints its options.
 

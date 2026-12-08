@@ -26,7 +26,7 @@
 #define ADDE_DEFAULT_IP         "127.0.0.1" /**< localhost (an IP literal: no DNS lookup is done). */
 #define ADDE_DEFAULT_PORT       18888       /**< Default TCP port. */
 #define ADDE_DEFAULT_TIMEOUT_MS 5000        /**< Default idle timeout: 5 seconds. */
-#define ADDE_DEFAULT_HALF_CLOSE 0           /**< Do not shut down the write side after sending. */
+#define ADDE_DEFAULT_HALF_CLOSE 1           /**< Shut down the write side after sending, like ncat/socat/nc. */
 /** @} */
 
 /**
@@ -40,7 +40,7 @@ typedef struct adde_options_s {
   const char *ip;      /**< @c --ip: IPv4/IPv6 literal (checked later, step 1b.2). Default ::ADDE_DEFAULT_IP. */
   int port;            /**< @c --port: TCP port, 1..65535. Default ::ADDE_DEFAULT_PORT. */
   uint64_t timeout_ms; /**< @c --timeout: idle timeout in milliseconds, 0 = none. Default ::ADDE_DEFAULT_TIMEOUT_MS. */
-  int half_close;      /**< @c --half-close: non-zero to shut down the write side after sending. Default ::ADDE_DEFAULT_HALF_CLOSE (off). */
+  int half_close;      /**< Non-zero to shut down the write side after sending. Default ::ADDE_DEFAULT_HALF_CLOSE (on); @c --no-half-close clears it. */
 } adde_options_t;
 
 /**
@@ -70,7 +70,9 @@ adde_help(FILE *out, const char *progname);
  * - @c -i, @c --ip ADDRESS  (default ::ADDE_DEFAULT_IP)
  * - @c -p, @c --port PORT   (1..65535, default ::ADDE_DEFAULT_PORT)
  * - @c -t, @c --timeout MS  (default ::ADDE_DEFAULT_TIMEOUT_MS; 0 disables it)
- * - @c -s, @c --half-close  (default off, see ::ADDE_DEFAULT_HALF_CLOSE)
+ * - @c -s, @c --half-close     (default on, see ::ADDE_DEFAULT_HALF_CLOSE)
+ * - @c -S, @c --no-half-close  (keep the write side open, like
+ *   @c ncat @c --no-shutdown; needed by servers such as Cloudflare)
  * - @c -h, @c --help
  * - @c -v, @c --version
  *

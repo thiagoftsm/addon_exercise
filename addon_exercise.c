@@ -32,8 +32,11 @@ adde_help(FILE *out, const char *progname) {
           "  -p, --port PORT      TCP port, 1-65535 (default: %d)\n"
           "  -t, --timeout MS     idle timeout in milliseconds, 0 disables it\n"
           "                       (default: %d)\n"
-          "  -s, --half-close     shut down the write side after sending\n"
-          "                       (default: off)\n"
+          "  -s, --half-close     shut down the write side after sending, like\n"
+          "                       ncat/socat/nc (default: on)\n"
+          "  -S, --no-half-close  keep the write side open after sending, like\n"
+          "                       ncat --no-shutdown (needed by some servers,\n"
+          "                       e.g. Cloudflare on 1.1.1.1:80)\n"
           "  -h, --help           show this help and exit\n"
           "  -v, --version        show versions and exit\n"
           "\n"
@@ -41,7 +44,7 @@ adde_help(FILE *out, const char *progname) {
           "\n"
           "Example:\n"
           "  printf 'GET / HTTP/1.1\\r\\nHost: cloudflare.com\\r\\nConnection: close\\r\\n\\r\\n' \\\n"
-          "    | %s --ip 1.1.1.1 --port 80 --timeout 5000\n",
+          "    | %s --ip 1.1.1.1 --port 80 --no-half-close\n",
           progname, ADDE_DEFAULT_IP, ADDE_DEFAULT_PORT, ADDE_DEFAULT_TIMEOUT_MS, progname);
 }
 
@@ -80,13 +83,14 @@ adde_parse(adde_options_t *opts, int argc, char *argv[]) {
    * Leading ':' makes getopt return ':' (not '?') for a missing argument,
    * and opterr = 0 stops it printing its own messages: we print ours.
    */
-  static const char short_options[] = ":i:p:t:shv";
+  static const char short_options[] = ":i:p:t:sShv";
 
   static const struct option long_options[] = {
     {"ip", required_argument, NULL, 'i'},
     {"port", required_argument, NULL, 'p'},
     {"timeout", required_argument, NULL, 't'},
     {"half-close", no_argument, NULL, 's'},
+    {"no-half-close", no_argument, NULL, 'S'},
     {"help", no_argument, NULL, 'h'},
     {"version", no_argument, NULL, 'v'},
     {NULL, 0, NULL, 0},
@@ -129,6 +133,10 @@ adde_parse(adde_options_t *opts, int argc, char *argv[]) {
 
     case 's':
       opts->half_close = 1;
+      break;
+
+    case 'S':
+      opts->half_close = 0;
       break;
 
     case 'h':

@@ -22,18 +22,18 @@
 void
 adde_help(FILE *out, const char *progname) {
   fprintf(out,
-          "Usage: %s --ip ADDRESS --port PORT [OPTIONS] < request\n"
+          "Usage: %s [OPTIONS] < request\n"
           "\n"
           "Connect to ADDRESS:PORT over TCP, send stdin and print everything\n"
           "received until the peer closes the connection.\n"
           "\n"
-          "Required:\n"
-          "  -i, --ip ADDRESS     IPv4 or IPv6 literal (no DNS), e.g. 1.1.1.1 or ::1\n"
-          "  -p, --port PORT      TCP port, 1-65535\n"
-          "\n"
           "Options:\n"
-          "  -t, --timeout MS     idle timeout in milliseconds (default: 0, none)\n"
+          "  -i, --ip ADDRESS     IPv4 or IPv6 literal, no DNS (default: %s)\n"
+          "  -p, --port PORT      TCP port, 1-65535 (default: %d)\n"
+          "  -t, --timeout MS     idle timeout in milliseconds, 0 disables it\n"
+          "                       (default: %d)\n"
           "  -s, --half-close     shut down the write side after sending\n"
+          "                       (default: off)\n"
           "  -h, --help           show this help and exit\n"
           "  -v, --version        show versions and exit\n"
           "\n"
@@ -42,7 +42,7 @@ adde_help(FILE *out, const char *progname) {
           "Example:\n"
           "  printf 'GET / HTTP/1.1\\r\\nHost: cloudflare.com\\r\\nConnection: close\\r\\n\\r\\n' \\\n"
           "    | %s --ip 1.1.1.1 --port 80 --timeout 5000\n",
-          progname, progname);
+          progname, ADDE_DEFAULT_IP, ADDE_DEFAULT_PORT, ADDE_DEFAULT_TIMEOUT_MS, progname);
 }
 
 /* Parser ----------------------------------------------------------------- */
@@ -97,6 +97,10 @@ adde_parse(adde_options_t *opts, int argc, char *argv[]) {
   int c;
 
   memset(opts, 0, sizeof(*opts));
+  opts->ip = ADDE_DEFAULT_IP;
+  opts->port = ADDE_DEFAULT_PORT;
+  opts->timeout_ms = ADDE_DEFAULT_TIMEOUT_MS;
+  opts->half_close = ADDE_DEFAULT_HALF_CLOSE;
 
   opterr = 0;
   optind = 1;
@@ -151,12 +155,6 @@ adde_parse(adde_options_t *opts, int argc, char *argv[]) {
 
   if (optind < argc) {
     fprintf(stderr, "%s: unexpected argument '%s'\n", progname, argv[optind]);
-    adde_help(stderr, progname);
-    return ADDE_PARSE_ERROR;
-  }
-
-  if (opts->ip == NULL || opts->port == 0) {
-    fprintf(stderr, "%s: --ip and --port are required\n", progname);
     adde_help(stderr, progname);
     return ADDE_PARSE_ERROR;
   }

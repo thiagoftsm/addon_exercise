@@ -19,16 +19,28 @@
 #include <uv.h>
 
 /**
+ * @name Command line defaults
+ * Values used when an option is not given.
+ * @{
+ */
+#define ADDE_DEFAULT_IP         "127.0.0.1" /**< localhost (an IP literal: no DNS lookup is done). */
+#define ADDE_DEFAULT_PORT       18888       /**< Default TCP port. */
+#define ADDE_DEFAULT_TIMEOUT_MS 5000        /**< Default idle timeout: 5 seconds. */
+#define ADDE_DEFAULT_HALF_CLOSE 1           /**< Shut down the write side after sending, like ncat/socat/nc. */
+/** @} */
+
+/**
  * @brief Options collected from the command line, before any I/O happens.
  *
- * Filled by adde_parse(). String fields point into @c argv and stay valid for
- * as long as @c argv does.
+ * Filled by adde_parse(), starting from the @c ADDE_DEFAULT_* values. String
+ * fields point into @c argv (or to a string literal for the default) and stay
+ * valid for as long as @c argv does.
  */
 typedef struct adde_options_s {
-  const char *ip;      /**< @c --ip: IPv4/IPv6 literal (checked later, step 1b.2). */
-  int port;            /**< @c --port: TCP port, 1..65535. */
-  uint64_t timeout_ms; /**< @c --timeout: idle timeout in milliseconds, 0 = none. */
-  int half_close;      /**< @c --half-close: non-zero to shut down the write side after sending. */
+  const char *ip;      /**< @c --ip: IPv4/IPv6 literal (checked later, step 1b.2). Default ::ADDE_DEFAULT_IP. */
+  int port;            /**< @c --port: TCP port, 1..65535. Default ::ADDE_DEFAULT_PORT. */
+  uint64_t timeout_ms; /**< @c --timeout: idle timeout in milliseconds, 0 = none. Default ::ADDE_DEFAULT_TIMEOUT_MS. */
+  int half_close;      /**< Non-zero to shut down the write side after sending. Default ::ADDE_DEFAULT_HALF_CLOSE (on); @c --no-half-close clears it. */
 } adde_options_t;
 
 /**
@@ -53,11 +65,14 @@ adde_help(FILE *out, const char *progname);
 /**
  * @brief Parse the command line with getopt_long_only().
  *
- * Accepted options (long forms also work with a single dash, e.g. @c -ip):
- * - @c -i, @c --ip ADDRESS  (required)
- * - @c -p, @c --port PORT   (required, 1..65535)
- * - @c -t, @c --timeout MS  (default 0, no timeout)
- * - @c -s, @c --half-close
+ * Accepted options (long forms also work with a single dash, e.g. @c -ip).
+ * Every option is optional:
+ * - @c -i, @c --ip ADDRESS  (default ::ADDE_DEFAULT_IP)
+ * - @c -p, @c --port PORT   (1..65535, default ::ADDE_DEFAULT_PORT)
+ * - @c -t, @c --timeout MS  (default ::ADDE_DEFAULT_TIMEOUT_MS; 0 disables it)
+ * - @c -s, @c --half-close     (default on, see ::ADDE_DEFAULT_HALF_CLOSE)
+ * - @c -S, @c --no-half-close  (keep the write side open, like
+ *   @c ncat @c --no-shutdown; needed by servers such as Cloudflare)
  * - @c -h, @c --help
  * - @c -v, @c --version
  *
@@ -65,8 +80,8 @@ adde_help(FILE *out, const char *progname);
  * caller only needs to map the result to an exit status. It resets
  * @c optind, so it can be called more than once (e.g. from tests).
  *
- * @param opts Output: always zeroed first, then filled. Only meaningful when
- *             the result is ::ADDE_PARSE_RUN.
+ * @param opts Output: always reset to the defaults first, then filled. Only
+ *             meaningful when the result is ::ADDE_PARSE_RUN.
  * @param argc Argument count, as received by main().
  * @param argv Argument vector, as received by main(). @c argv[0] is used as
  *             the program name in messages.

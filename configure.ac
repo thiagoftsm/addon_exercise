@@ -10,6 +10,16 @@ AM_SILENT_RULES([yes])
 
 AC_PROG_CC
 
+# Command line parsing --------------------------------------------------------
+#
+# getopt_long_only() is a GNU extension, also provided by the BSDs, macOS and
+# MinGW/MSYS2 (but not MSVC).
+
+AC_CHECK_HEADERS([getopt.h], [],
+  [AC_MSG_ERROR([getopt.h not found: a libc with getopt_long_only() is required])])
+AC_CHECK_FUNCS([getopt_long_only], [],
+  [AC_MSG_ERROR([getopt_long_only() not found: use glibc, a BSD libc, macOS or MinGW])])
+
 # Host detection ------------------------------------------------------------
 #
 # libuv needs extra system libraries that depend on the platform. They are

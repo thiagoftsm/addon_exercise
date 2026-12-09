@@ -27,6 +27,8 @@
  *                    teardown finished. The ArrayBuffer may then be collected.
  */
 
+#include "adde_core.h"
+
 #include <bare.h>
 #include <js.h>
 #include <stdbool.h>
@@ -34,8 +36,6 @@
 #include <string.h>
 #include <utf.h>
 #include <uv.h>
-
-#include "adde_core.h"
 
 /**
  * @brief Room for the longest IP literal accepted: an IPv6 address, '%',

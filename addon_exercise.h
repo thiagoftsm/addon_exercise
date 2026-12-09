@@ -19,11 +19,11 @@
 #ifndef ADDON_EXERCISE_H
 #define ADDON_EXERCISE_H
 
+#include "adde_core.h" /* the libuv TCP core this tester runs */
+
 #include <stdint.h>
 #include <stdio.h>
 #include <uv.h>
-
-#include "adde_core.h" /* the libuv TCP core this tester runs */
 
 /**
  * @name Command line defaults

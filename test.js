@@ -115,6 +115,32 @@ test('data types: string, Buffer, Uint8Array, Uint16Array and DataView', async (
   )
 })
 
+test('payload is copied: changing or detaching it after the call is safe', async (t) => {
+  // libuv writes the payload only once the connection is up, after tcpCat()
+  // has returned. The binding must send its own copy: the caller may reuse the
+  // buffer, or detach it with transfer(), which frees or moves its memory.
+  const port = await listen(t, echo)
+
+  const changed = Buffer.alloc(256 * 1024, 0x61)
+  const expected = Buffer.from(changed)
+  const pending = tcpCat('127.0.0.1', port, changed)
+  changed.fill(0)
+  t.ok(
+    (await pending).equals(expected),
+    'sent the bytes as they were at the call'
+  )
+
+  const detached = Buffer.alloc(1024 * 1024, 0x62)
+  const expectedDetached = Buffer.from(detached)
+  const pendingDetached = tcpCat('127.0.0.1', port, detached)
+  detached.buffer.transfer(16)
+  t.ok(detached.buffer.detached, 'the caller detached its buffer')
+  t.ok(
+    (await pendingDetached).equals(expectedDetached),
+    'sent the bytes as they were at the call'
+  )
+})
+
 test('halfClose: true sends EOF, halfClose: false does not', async (t) => {
   // The server waits briefly after the request arrives, then reports whether
   // it saw the client's EOF (a half-close) in that time.

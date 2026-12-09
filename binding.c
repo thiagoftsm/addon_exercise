@@ -19,12 +19,13 @@
  *
  * Lifetime of one request:
  *
- *   start() -> state in a JS ArrayBuffer, references to: the ArrayBuffer
- *              itself, the payload Buffer, ctx and both callbacks; deferred
- *              teardown registered; adde_start()
+ *   start() -> state in a JS ArrayBuffer, a copy of the payload,
+ *              references to: the ArrayBuffer itself, ctx and both
+ *              callbacks; deferred teardown registered; adde_start()
  *   core on_read  -> onread(chunk)            (skipped while Bare exits)
- *   core on_close -> onclose(err | null), every reference released, deferred
- *                    teardown finished. The ArrayBuffer may then be collected.
+ *   core on_close -> onclose(err | null), payload copy freed, every
+ *                    reference released, deferred teardown finished. The
+ *                    ArrayBuffer may then be collected.
  */
 
 #include "adde_core.h"
@@ -33,6 +34,7 @@
 #include <js.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <utf.h>
 #include <uv.h>
@@ -54,10 +56,10 @@ typedef struct {
   adde_cat_t cat; /**< Core request; @c cat.data points back to this struct. */
   uint32_t magic; /**< ::ADDE_BINDING_MAGIC once start() has set the request up. */
   int error;      /**< If non-zero, reported to onclose instead of the core's status. */
+  char *payload;  /**< The request's own copy of the bytes to send (malloc()ed), or NULL if empty. */
 
   js_env_t *env;      /**< Environment the request was started in. */
   js_ref_t *self;     /**< The handle ArrayBuffer: keeps this memory alive until onclose. */
-  js_ref_t *payload;  /**< The payload Buffer: libuv writes from it without copying. */
   js_ref_t *ctx;      /**< Receiver (@c this) for the callbacks. */
   js_ref_t *on_read;  /**< onread(chunk: ArrayBuffer). */
   js_ref_t *on_close; /**< onclose(err: Error | null). */
@@ -138,7 +140,8 @@ adde_binding__unref(js_ref_t **ref, js_env_t *env) {
 }
 
 /**
- * @brief Release every JS reference held by a request.
+ * @brief Free the payload copy and release every JS reference held by a
+ * request.
  *
  * The reference to the handle ArrayBuffer goes last: once it is gone the
  * garbage collector may free @p req, so the caller must not touch @p req
@@ -150,10 +153,13 @@ static void
 adde_binding__release(adde_binding_t *req) {
   js_env_t *env = req->env;
 
+  /* Only called once libuv no longer writes from it (or never started). */
+  free(req->payload);
+  req->payload = NULL;
+
   adde_binding__unref(&req->on_close, env);
   adde_binding__unref(&req->on_read, env);
   adde_binding__unref(&req->ctx, env);
-  adde_binding__unref(&req->payload, env);
   adde_binding__unref(&req->self, env);
 }
 
@@ -305,9 +311,8 @@ adde_binding__on_teardown(js_deferred_teardown_t *handle, void *data) {
  * Arguments, read from @p info:
  * - @c ip        string, IPv4 or IPv6 literal
  * - @c port      number, integer 1..65535
- * - @c data      Buffer (Uint8Array) with the bytes to send. A reference
- *                keeps it alive until @c onclose, because libuv does not
- *                copy it.
+ * - @c data      Buffer (Uint8Array) with the bytes to send. It is copied,
+ *                so the caller may change, reuse or detach it right away.
  * - @c timeout   number, idle timeout in milliseconds (integer >= 0, 0 = none)
  * - @c halfClose boolean, shut down the write side after sending
  * - @c ctx       any value, passed as @c this to the callbacks
@@ -422,9 +427,25 @@ adde_binding_start(js_env_t *env, js_callback_info_t *info) {
   req->env = env;
   req->cat.data = req;
 
+  /*
+   * Copy the payload. libuv writes from it after this call returns, and JS
+   * can detach the caller's buffer in the meantime (for example with
+   * ArrayBuffer.prototype.transfer()), which frees or moves its memory. A
+   * reference keeps the Buffer object alive, not its bytes, so the request
+   * owns a copy instead.
+   */
+  if (data_len > 0) {
+    req->payload = (char *) malloc(data_len);
+    if (req->payload == NULL) {
+      adde_binding__throw_uv(env, UV_ENOMEM);
+      return NULL;
+    }
+
+    memcpy(req->payload, data, data_len);
+  }
+
   if (
     js_create_reference(env, handle, 1, &req->self) < 0 ||
-    js_create_reference(env, argv[2], 1, &req->payload) < 0 ||
     js_create_reference(env, argv[5], 1, &req->ctx) < 0 ||
     js_create_reference(env, argv[6], 1, &req->on_read) < 0 ||
     js_create_reference(env, argv[7], 1, &req->on_close) < 0
@@ -444,7 +465,7 @@ adde_binding_start(js_env_t *env, js_callback_info_t *info) {
     loop,
     (const char *) ip,
     (int) port,
-    (const char *) data,
+    req->payload,
     data_len,
     (uint64_t) timeout,
     half_close ? ADDE_HALF_CLOSE : 0,

@@ -163,7 +163,8 @@ function onclose(err) {
 
 /**
  * Turn the data argument into bytes for the binding, without copying
- * when it already is bytes.
+ * when it already is bytes. The binding copies them once when the request
+ * starts, so the caller may reuse or detach its buffer right away.
  *
  * @param {string | Buffer | ArrayBufferView} data
  * @returns {Buffer}

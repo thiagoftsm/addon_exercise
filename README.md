@@ -133,7 +133,7 @@ The libuv core lives in its own file instead of inside `binding.c`, so the same 
 
 Per-request native state (the libuv handles and the references to the JS callbacks) lives in one struct, allocated as an `ArrayBuffer` owned by JS. The references are released only once libuv has closed every handle. A teardown hook cancels requests still in flight when Bare exits, so the process exits cleanly.
 
-The payload goes out in a single `uv_write`. libuv keeps writing until all of it is sent, so there are no partial writes to resume and no backpressure to manage. The payload is not copied, so the binding keeps a reference to it until the request ends.
+The payload goes out in a single `uv_write`. libuv keeps writing until all of it is sent, so there are no partial writes to resume and no backpressure to manage. The binding copies the payload when the request starts and frees the copy when it ends, so the caller can change, reuse or even detach its `Buffer` straight away.
 
 ## Building
 

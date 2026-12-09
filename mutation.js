@@ -125,6 +125,12 @@ const MUTATIONS = [
     file: 'binding.c',
     from: '  req->exiting = true;\n',
     to: '  req->exiting = false;\n'
+  },
+  {
+    name: 'payload sent from the caller buffer, not a copy',
+    file: 'binding.c',
+    from: '    req->payload,\n    data_len,',
+    to: '    (char *) data,\n    data_len,'
   }
 ]
 

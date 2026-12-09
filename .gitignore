@@ -3,6 +3,7 @@ package-lock.json
 
 # CMake host CLI build (addon-installer.sh)
 build-cli/
+build-asan/
 
 # bare-make
 build/

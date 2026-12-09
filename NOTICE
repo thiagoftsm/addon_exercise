@@ -37,7 +37,8 @@ The material comes from two sources:
 
 Licenses by file:
 
-  Apache-2.0 (Holepunch Inc, unchanged apart from license comments):
+  Apache-2.0 (Holepunch Inc, unchanged apart from license comments and a
+  final newline):
     .clang-format                 from bare-addon
     binding.js                    from bare-addon (a comment was added)
     .gitattributes, .prettierrc   from the gist

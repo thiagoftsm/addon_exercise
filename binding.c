@@ -1,3 +1,10 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later AND Apache-2.0
+ * Copyright (C) 2026 Thiago Marques
+ * Based on binding.c from https://github.com/holepunchto/bare-addon,
+ * Copyright 2024 Holepunch Inc, Apache-2.0 (see NOTICE and LICENSE-APACHE).
+ */
+
 /**
  * @file binding.c
  * @brief Bare glue: exposes the libuv TCP core to JavaScript through js.h.

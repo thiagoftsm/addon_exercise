@@ -24,6 +24,9 @@
 #
 # Works with any POSIX sh: Linux, the BSDs, macOS and Windows (MSYS2).
 
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Thiago Marques
+
 set -eu
 
 cd "$(dirname "$0")"

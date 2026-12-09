@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Thiago Marques
+ */
+
 /**
  * @file addon_exercise.c
  * @brief Command line tester for the libuv TCP core (adde_core.c).

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Thiago Marques
+
 const test = require('brittle')
 const tcp = require('bare-tcp')
 const env = require('bare-env')

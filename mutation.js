@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Thiago Marques
+
 // Mutation check: tests the tests.
 //
 // Each mutation plants one known bug in a temporary copy of the package, then

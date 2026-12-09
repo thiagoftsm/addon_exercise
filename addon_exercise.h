@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Thiago Marques
+ */
+
 /**
  * @file addon_exercise.h
  * @brief Public interface of addon_exercise: a TCP "cat" built on libuv.

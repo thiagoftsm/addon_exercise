@@ -1,3 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later AND Apache-2.0
+# Copyright (C) 2026 Thiago Marques
+# Based on CMakeLists.txt from https://github.com/holepunchto/bare-addon,
+# Copyright 2024 Holepunch Inc, Apache-2.0 (see NOTICE and LICENSE-APACHE).
+
 # Build for bare-addon-exercise. One file, two targets:
 #
 #   addon  The Bare native addon (binding.c and the libuv core

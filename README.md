@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later AND Apache-2.0 -->
+
 # Addon exercise
 
 For this exercise we would like you to create a module that fetches data from an IP address using TCP and returns the result as a JavaScript `Buffer` object. The API of the module should look similar to this, using Cloudflare as an example:
@@ -238,3 +240,21 @@ Any report from a sanitizer stops the run with a non-zero exit code.
 ## Development plan
 
 See [STEP_BY_STEP.md](STEP_BY_STEP.md).
+
+## License
+
+Copyright (C) 2026 Thiago Marques.
+
+This project is free software under the [GNU General Public License, version 3 or later](LICENSE) (`GPL-3.0-or-later`). You can redistribute and modify it under those terms. It comes with no warranty.
+
+Some files come from Holepunch Inc and keep their [Apache License 2.0](LICENSE-APACHE) (`Apache-2.0`). They come from the [`bare-addon`](https://github.com/holepunchto/bare-addon) template and the [exercise gist](https://gist.github.com/mafintosh/6ab3fc85511ca2bacb12187f9b34cef3):
+
+| License                           | Files                                                                                                                                                                        |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Apache-2.0` (Holepunch)          | `.clang-format`, `binding.js`, `.gitattributes`, `.prettierrc`                                                                                                               |
+| `GPL-3.0-or-later AND Apache-2.0` | started from Holepunch material, then extended: `binding.c`, `CMakeLists.txt`, `package.json`, `.gitignore`, and this README (the exercise text at the top is from the gist) |
+| `GPL-3.0-or-later`                | everything else: `adde_core.*`, `addon_exercise.*`, `index.js`, `test.js`, `mutation.js`, `addon-installer.sh`, `STEP_BY_STEP.md`                                            |
+
+Each file that can hold a comment names its license in an `SPDX-License-Identifier` line. [NOTICE](NOTICE) has the full attribution.
+
+Apache-2.0 code can be used in a GPLv3 project, so the project as a whole is distributed under GPL-3.0-or-later. The Holepunch notices must be kept. (Apache-2.0 is not compatible with GPLv2.)

@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Thiago Marques
+ */
+
 /**
  * @file adde_core.c
  * @brief libuv TCP core. Public functions are documented in adde_core.h.

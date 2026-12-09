@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Thiago Marques
+
 /**
  * @file index.js
  * @brief Public JS API of bare-addon-exercise.

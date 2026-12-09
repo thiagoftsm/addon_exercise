@@ -120,18 +120,20 @@ The exercise asks to use judgement about which code goes where. Each file has on
 | `adde_core.c`, `adde_core.h`           | C (libuv)  | All TCP work: connect, write, half-close, read, idle timeout, close. No JS at all.                                          |
 | `addon_exercise.c`, `addon_exercise.h` | C          | A command line tester for the core, with a built-in test server and self-test (`--test`). Not part of the addon.            |
 
-| Concern                               | Where                                          | Why                                                                               |
-| ------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------- |
-| Argument validation and defaults      | JS                                             | Clearer code and error messages, at no runtime cost                               |
-| Promise and resolve/reject            | JS                                             | Keeps the native side free of promise logic                                       |
-| Connect, write, read, shutdown, close | C, libuv                                       | The real I/O, as the exercise requires                                            |
-| Idle timeout                          | C, `uv_timer_t`                                | Runs on the same loop as the socket, so the two can't race                        |
-| Collecting chunks                     | JS, `Buffer.concat`                            | C passes each chunk up as it arrives, which leaves room for a streaming API later |
-| Errors                                | C passes the libuv code, JS builds the `Error` | Errors look like Node's and Bare's (`err.code === 'ECONNREFUSED'`)                |
+| Concern                               | Where                                                                                 | Why                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Argument validation and defaults      | JS                                                                                    | Clearer code and error messages, at no runtime cost                               |
+| Promise and resolve/reject            | JS                                                                                    | Keeps the native side free of promise logic                                       |
+| Connect, write, read, shutdown, close | C, libuv                                                                              | The real I/O, as the exercise requires                                            |
+| Idle timeout                          | C, `uv_timer_t`                                                                       | Runs on the same loop as the socket, so the two can't race                        |
+| Collecting chunks                     | JS, `Buffer.concat`                                                                   | C passes each chunk up as it arrives, which leaves room for a streaming API later |
+| Errors                                | C creates the `Error` with the libuv code as `err.code`; JS adds `address` and `port` | Errors look like Node's and Bare's (`err.code === 'ECONNREFUSED'`)                |
 
 The libuv core lives in its own file instead of inside `binding.c`, so the same code also builds into a plain host program (`addon_exercise`). There it is tested with sanitizers and strict warnings, without JS or Bare in the way (see [Testing](#testing)).
 
 Per-request native state (the libuv handles and the references to the JS callbacks) lives in one struct, allocated as an `ArrayBuffer` owned by JS. The references are released only once libuv has closed every handle. A teardown hook cancels requests still in flight when Bare exits, so the process exits cleanly.
+
+The payload goes out in a single `uv_write`. libuv keeps writing until all of it is sent, so there are no partial writes to resume and no backpressure to manage. The payload is not copied, so the binding keeps a reference to it until the request ends.
 
 ## Building
 

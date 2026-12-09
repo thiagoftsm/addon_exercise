@@ -231,6 +231,11 @@ adde__on_connect(uv_connect_t *req, int status) {
   }
 
   /*
+   * One uv_write for the whole payload. libuv keeps writing until all of it
+   * is sent or an error occurs, and only then calls adde__on_write, so there
+   * are no partial writes to resume. There is no backpressure to handle
+   * either: the payload is already in memory and nothing else is written.
+   *
    * libuv does not copy the data: payload must outlive the request.
    * uv_buf_t.base is `char *` but uv_write never modifies it, so dropping
    * const is safe; going through uintptr_t states that intent (-Wcast-qual).

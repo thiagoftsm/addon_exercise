@@ -47,8 +47,13 @@ typedef utf8_t adde_binding_ip_t[INET6_ADDRSTRLEN + 1 + UV_IF_NAMESIZE + 1];
  * @brief State of one request, stored inside a JS ArrayBuffer (the handle
  * returned by start()).
  */
+/** @brief Tag stored in every request, so abort() can reject foreign ArrayBuffers ("adde"). */
+#define ADDE_BINDING_MAGIC 0x61646465u
+
 typedef struct {
   adde_cat_t cat; /**< Core request; @c cat.data points back to this struct. */
+  uint32_t magic; /**< ::ADDE_BINDING_MAGIC once start() has set the request up. */
+  int error;      /**< If non-zero, reported to onclose instead of the core's status. */
 
   js_env_t *env;      /**< Environment the request was started in. */
   js_ref_t *self;     /**< The handle ArrayBuffer: keeps this memory alive until onclose. */
@@ -152,6 +157,23 @@ adde_binding__release(adde_binding_t *req) {
   adde_binding__unref(&req->self, env);
 }
 
+/**
+ * @brief End a request with an error of the binding's own, e.g. when a
+ * received chunk could not be handed to JS.
+ *
+ * The first error wins. onclose reports it once libuv has closed the handles,
+ * so the promise rejects instead of resolving with missing data.
+ *
+ * @param req The request.
+ * @param err Negative libuv error code to report.
+ */
+static void
+adde_binding__fail(adde_binding_t *req, int err) {
+  if (req->error == 0) req->error = err;
+
+  adde_abort(&req->cat);
+}
+
 /* Core callbacks --------------------------------------------------------- */
 
 /**
@@ -171,8 +193,15 @@ adde_binding__on_read(adde_cat_t *cat, const char *data, size_t len) {
 
   js_env_t *env = req->env;
 
+  /*
+   * If the chunk can't reach JS (the engine could not allocate), dropping it
+   * would resolve the promise with missing bytes. Fail the request instead.
+   */
   js_handle_scope_t *scope;
-  if (js_open_handle_scope(env, &scope) < 0) return;
+  if (js_open_handle_scope(env, &scope) < 0) {
+    adde_binding__fail(req, UV_ENOMEM);
+    return;
+  }
 
   js_value_t *ctx, *on_read, *chunk;
   void *bytes;
@@ -186,6 +215,8 @@ adde_binding__on_read(adde_cat_t *cat, const char *data, size_t len) {
 
     /* An exception thrown by onread is reported by Bare as uncaught. */
     js_call_function(env, ctx, on_read, 1, &chunk, NULL);
+  } else {
+    adde_binding__fail(req, UV_ENOMEM);
   }
 
   js_close_handle_scope(env, scope);
@@ -204,6 +235,9 @@ adde_binding__on_close(adde_cat_t *cat, int status) {
   js_env_t *env = req->env;
   js_deferred_teardown_t *teardown = req->teardown;
 
+  /* An error of the binding's own (see adde_binding__fail()) wins. */
+  if (req->error != 0) status = req->error;
+
   js_handle_scope_t *scope;
   bool have_scope = js_open_handle_scope(env, &scope) == 0;
 
@@ -213,22 +247,26 @@ adde_binding__on_close(adde_cat_t *cat, int status) {
     if (status < 0) {
       js_value_t *code, *message;
 
-      if (
+      bool ok =
         js_create_string_utf8(env, (const utf8_t *) uv_err_name(status), (size_t) -1, &code) == 0 &&
-        js_create_string_utf8(env, (const utf8_t *) uv_strerror(status), (size_t) -1, &message) == 0
-      ) {
-        js_create_error(env, code, message, &arg);
-      }
-    } else {
-      js_get_null(env, &arg);
+        js_create_string_utf8(env, (const utf8_t *) uv_strerror(status), (size_t) -1, &message) == 0 &&
+        js_create_error(env, code, message, &arg) == 0;
+
+      if (!ok) arg = NULL;
+    } else if (js_get_null(env, &arg) != 0) {
+      arg = NULL;
     }
 
+    /*
+     * onclose must run exactly once, or the promise never settles. If the
+     * Error (or null) could not be created, call it with no argument:
+     * index.js treats a missing argument as a failure of unknown cause.
+     */
     if (
-      arg != NULL &&
       js_get_reference_value(env, req->ctx, &ctx) == 0 &&
       js_get_reference_value(env, req->on_close, &on_close) == 0
     ) {
-      js_call_function(env, ctx, on_close, 1, &arg, NULL);
+      js_call_function(env, ctx, on_close, arg != NULL ? 1 : 0, arg != NULL ? &arg : NULL, NULL);
     }
   }
 
@@ -380,6 +418,7 @@ adde_binding_start(js_env_t *env, js_callback_info_t *info) {
   if (err < 0) return NULL;
 
   memset(req, 0, sizeof(*req));
+  req->magic = ADDE_BINDING_MAGIC;
   req->env = env;
   req->cat.data = req;
 
@@ -459,7 +498,7 @@ adde_binding_abort(js_env_t *env, js_callback_info_t *info) {
   err = js_get_arraybuffer_info(env, argv[0], (void **) &req, &len);
   if (err < 0) return NULL;
 
-  if (len != sizeof(adde_binding_t)) {
+  if (len != sizeof(adde_binding_t) || req->magic != ADDE_BINDING_MAGIC) {
     js_throw_type_error(env, "ERR_INVALID_ARG_TYPE", "handle must be the value returned by start()");
     return NULL;
   }

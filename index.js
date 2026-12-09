@@ -139,11 +139,18 @@ function onread(chunk) {
 /**
  * Binding callback, called exactly once at the end. `this` is the TcpCatRequest.
  *
- * @param {Error | null} err `null` when the peer closed cleanly, otherwise
- *   an Error whose `code` is the libuv error name.
+ * @param {Error | null | undefined} err `null` when the peer closed cleanly,
+ *   otherwise an Error whose `code` is the libuv error name. `undefined` (no
+ *   argument) means the binding could not create the Error, e.g. because the
+ *   engine was out of memory: the request still failed.
  */
 function onclose(err) {
-  if (err) {
+  if (err !== null) {
+    if (!(err instanceof Error)) {
+      err = new Error('tcpCat: the request failed for an unknown reason')
+      err.code = 'EUNKNOWN'
+    }
+
     err.address = this.host
     err.port = this.port
     this.reject(err)
@@ -156,7 +163,8 @@ function onclose(err) {
 
 /**
  * Turn the data argument into bytes for the binding, without copying
- * when it already is bytes.
+ * when it already is bytes. The binding copies them once when the request
+ * starts, so the caller may reuse or detach its buffer right away.
  *
  * @param {string | Buffer | ArrayBufferView} data
  * @returns {Buffer}

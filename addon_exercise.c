@@ -42,41 +42,44 @@
 
 void
 adde_help(FILE *out, const char *progname) {
-  fprintf(out,
-          "Usage: %s [OPTIONS] < request\n"
-          "\n"
-          "Connect to ADDRESS:PORT over TCP, send stdin and print everything\n"
-          "received until the peer closes the connection.\n"
-          "\n"
-          "Options:\n"
-          "  -i, --ip ADDRESS     IPv4 or IPv6 literal, no DNS (default: %s)\n"
-          "  -p, --port PORT      TCP port, 1-65535 (default: %d)\n"
-          "  -t, --timeout MS     idle timeout in milliseconds, 0 disables it\n"
-          "                       (default: %d)\n"
-          "  -s, --half-close     shut down the write side after sending, like\n"
-          "                       ncat/socat/nc (default: on)\n"
-          "  -S, --no-half-close  keep the write side open after sending, like\n"
-          "                       ncat --no-shutdown (needed by some servers,\n"
-          "                       e.g. Cloudflare on 1.1.1.1:80)\n"
-          "  -h, --help           show this help and exit\n"
-          "  -v, --version        show versions and exit\n"
-          "\n"
-          "Testing:\n"
-          "      --test [NAME...] run the built-in tests of the core (all, or the\n"
-          "                       ones named) against a built-in test server, in\n"
-          "                       this process, then exit; ADDE_NETWORK=1 adds the\n"
-          "                       test against the real 1.1.1.1:80\n"
-          "      --serve MODE     run only the test server: listen on --ip at an\n"
-          "                       ephemeral port (printed), serve one connection,\n"
-          "                       then exit. MODE: fixed, echo, big, close, hang,\n"
-          "                       drip, late, probe or reset\n"
-          "\n"
-          "Long options also work with a single dash (-ip, -port, ...).\n"
-          "\n"
-          "Example:\n"
-          "  printf 'GET / HTTP/1.1\\r\\nHost: cloudflare.com\\r\\nConnection: close\\r\\n\\r\\n' \\\n"
-          "    | %s --ip 1.1.1.1 --port 80 --no-half-close\n",
-          progname, ADDE_DEFAULT_IP, ADDE_DEFAULT_PORT, ADDE_DEFAULT_TIMEOUT_MS, progname);
+  fprintf(out, "Usage: %s [OPTIONS] < request\n"
+               "\n"
+               "Connect to ADDRESS:PORT over TCP, send stdin and print everything\n"
+               "received until the peer closes the connection.\n"
+               "\n"
+               "Options:\n"
+               "  -i, --ip ADDRESS     IPv4 or IPv6 literal, no DNS (default: %s)\n"
+               "  -p, --port PORT      TCP port, 1-65535 (default: %d)\n"
+               "  -t, --timeout MS     idle timeout in milliseconds, 0 disables it\n"
+               "                       (default: %d)\n"
+               "  -s, --half-close     shut down the write side after sending, like\n"
+               "                       ncat/socat/nc (default: on)\n"
+               "  -S, --no-half-close  keep the write side open after sending, like\n"
+               "                       ncat --no-shutdown (needed by some servers,\n"
+               "                       e.g. Cloudflare on 1.1.1.1:80)\n"
+               "  -h, --help           show this help and exit\n"
+               "  -v, --version        show versions and exit\n"
+               "\n"
+               "Testing:\n"
+               "      --test [NAME...] run the built-in tests of the core (all, or the\n"
+               "                       ones named) against a built-in test server, in\n"
+               "                       this process, then exit; ADDE_NETWORK=1 adds the\n"
+               "                       test against the real 1.1.1.1:80\n"
+               "      --serve MODE     run only the test server: listen on --ip at an\n"
+               "                       ephemeral port (printed), serve one connection,\n"
+               "                       then exit. MODE: fixed, echo, big, close, hang,\n"
+               "                       drip, late, probe or reset\n"
+               "\n"
+               "Long options also work with a single dash (-ip, -port, ...).\n"
+               "\n"
+               "Example:\n"
+               "  printf 'GET / HTTP/1.1\\r\\nHost: cloudflare.com\\r\\nConnection: close\\r\\n\\r\\n' \\\n"
+               "    | %s --ip 1.1.1.1 --port 80 --no-half-close\n",
+          progname,
+          ADDE_DEFAULT_IP,
+          ADDE_DEFAULT_PORT,
+          ADDE_DEFAULT_TIMEOUT_MS,
+          progname);
 }
 
 /* Parser ----------------------------------------------------------------- */
@@ -437,7 +440,8 @@ adde_bytes_append(adde_bytes_t *b, const char *data, size_t len) {
 
   if (b->len + len > b->cap) {
     size_t cap = b->cap ? b->cap : 4096;
-    while (cap < b->len + len) cap *= 2;
+    while (cap < b->len + len)
+      cap *= 2;
 
     char *next = (char *) realloc(b->data, cap);
     if (next == NULL) return UV_ENOMEM;
@@ -705,7 +709,8 @@ adde_server__send_big(adde_server_t *srv) {
     return;
   }
 
-  for (size_t i = 0; i < ADDE_SERVE_BIG_LEN; i++) data[i] = (char) adde_big_byte(i);
+  for (size_t i = 0; i < ADDE_SERVE_BIG_LEN; i++)
+    data[i] = (char) adde_big_byte(i);
 
   adde_server__send(srv, data, ADDE_SERVE_BIG_LEN);
   free(data);
@@ -1204,15 +1209,15 @@ typedef struct adde_mute_s {
 } adde_mute_t;
 
 #ifdef _WIN32
-#define adde_dup   _dup
-#define adde_dup2  _dup2
-#define adde_close _close
+#define adde_dup         _dup
+#define adde_dup2        _dup2
+#define adde_close       _close
 #define ADDE_NULL_DEVICE "NUL"
 #define adde_open_null() _open(ADDE_NULL_DEVICE, _O_WRONLY)
 #else
-#define adde_dup   dup
-#define adde_dup2  dup2
-#define adde_close close
+#define adde_dup         dup
+#define adde_dup2        dup2
+#define adde_close       close
 #define ADDE_NULL_DEVICE "/dev/null"
 #define adde_open_null() open(ADDE_NULL_DEVICE, O_WRONLY)
 #endif
@@ -1507,8 +1512,7 @@ static void
 adde_test_big(adde_tests_t *t) {
   adde_exchange_t x = {0};
 
-  if (adde_test__ok_exchange(t, &x, ADDE_SERVE_BIG, "127.0.0.1", "x", 1, 5000, ADDE_HALF_CLOSE) == 0 &&
-      adde_test__check(t, x.out.len == ADDE_SERVE_BIG_LEN, "5 MiB received")) {
+  if (adde_test__ok_exchange(t, &x, ADDE_SERVE_BIG, "127.0.0.1", "x", 1, 5000, ADDE_HALF_CLOSE) == 0 && adde_test__check(t, x.out.len == ADDE_SERVE_BIG_LEN, "5 MiB received")) {
     size_t bad = 0;
     for (size_t i = 0; i < x.out.len; i++) {
       if ((unsigned char) x.out.data[i] != adde_big_byte(i)) bad++;
@@ -1790,11 +1794,13 @@ adde_test(const adde_options_t *opts) {
   /* Reject unknown case names before running anything. */
   for (int i = 0; i < opts->test_case_count; i++) {
     size_t j = 0;
-    while (j < ADDE_TEST_COUNT && strcmp(opts->test_cases[i], adde_tests[j].name) != 0) j++;
+    while (j < ADDE_TEST_COUNT && strcmp(opts->test_cases[i], adde_tests[j].name) != 0)
+      j++;
 
     if (j == ADDE_TEST_COUNT) {
       fprintf(stderr, "addon_exercise: unknown test '%s'. Tests:", opts->test_cases[i]);
-      for (j = 0; j < ADDE_TEST_COUNT; j++) fprintf(stderr, " %s", adde_tests[j].name);
+      for (j = 0; j < ADDE_TEST_COUNT; j++)
+        fprintf(stderr, " %s", adde_tests[j].name);
       fprintf(stderr, "\n");
       return 2;
     }

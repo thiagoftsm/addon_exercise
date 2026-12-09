@@ -13,7 +13,8 @@
 #   ./addon-installer.sh --clean
 #
 #   (no target)   build both, the CLI first
-#   --cli         build only the host CLI (needs cmake >= 3.20, a C compiler, libuv)
+#   --cli         build only the host CLI (needs cmake >= 3.20, a C compiler,
+#                 libuv >= 1.32)
 #   --addon       build only the Bare addon (needs node/npm; cmake >= 4.0)
 #   --test        also run the tests: CLI --test (self-test), addon npm test
 #   --clean       remove every build output (build-cli/, build/, prebuilds/)
@@ -22,7 +23,7 @@
 #
 # Pick the compiler for the CLI with CC, e.g.: CC=clang ./addon-installer.sh --cli --fresh
 #
-# Works with any POSIX sh: Linux, the BSDs, macOS and Windows (MSYS2).
+# Written for POSIX sh. Tested on Linux with bash, dash and ksh.
 
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Thiago Marques
@@ -78,7 +79,7 @@ require() {
 
 require cmake "Install CMake (3.20+ for the CLI, 4.0+ for the addon)."
 
-# Parallel jobs: Linux/MSYS2 (nproc), BSD/macOS (sysctl), else 1.
+# Parallel jobs: nproc if available, else sysctl hw.ncpu, else 1.
 jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)
 
 if [ "$build_cli" = 1 ]; then

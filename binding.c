@@ -32,6 +32,7 @@
 
 #include <bare.h>
 #include <js.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -46,12 +47,18 @@
 typedef utf8_t adde_binding_ip_t[INET6_ADDRSTRLEN + 1 + UV_IF_NAMESIZE + 1];
 
 /**
+ * @brief Tag stored in every request ("adde"), so abort() can reject an
+ * ArrayBuffer that start() did not return by mistake.
+ *
+ * A sanity check, not a security boundary: JS code that builds an
+ * ArrayBuffer of the same size with this value at the same offset passes it.
+ */
+#define ADDE_BINDING_MAGIC 0x61646465u
+
+/**
  * @brief State of one request, stored inside a JS ArrayBuffer (the handle
  * returned by start()).
  */
-/** @brief Tag stored in every request, so abort() can reject foreign ArrayBuffers ("adde"). */
-#define ADDE_BINDING_MAGIC 0x61646465u
-
 typedef struct {
   adde_cat_t cat; /**< Core request; @c cat.data points back to this struct. */
   uint32_t magic; /**< ::ADDE_BINDING_MAGIC once start() has set the request up. */
@@ -168,7 +175,10 @@ adde_binding__release(adde_binding_t *req) {
  * received chunk could not be handed to JS.
  *
  * The first error wins. onclose reports it once libuv has closed the handles,
- * so the promise rejects instead of resolving with missing data.
+ * so the promise rejects instead of resolving with missing data. It also
+ * replaces the core's final status (usually ECANCELED from the abort, or an
+ * error that raced with it): data was already lost, so this is the cause
+ * the caller needs to see.
  *
  * @param req The request.
  * @param err Negative libuv error code to report.
@@ -241,7 +251,7 @@ adde_binding__on_close(adde_cat_t *cat, int status) {
   js_env_t *env = req->env;
   js_deferred_teardown_t *teardown = req->teardown;
 
-  /* An error of the binding's own (see adde_binding__fail()) wins. */
+  /* An error of the binding's own wins over the core's (see adde_binding__fail()). */
   if (req->error != 0) status = req->error;
 
   js_handle_scope_t *scope;
@@ -264,9 +274,12 @@ adde_binding__on_close(adde_cat_t *cat, int status) {
     }
 
     /*
-     * onclose must run exactly once, or the promise never settles. If the
-     * Error (or null) could not be created, call it with no argument:
-     * index.js treats a missing argument as a failure of unknown cause.
+     * onclose is called at most once; it is the only way the promise
+     * settles. If the Error (or null) could not be created, call it with no
+     * argument: index.js treats a missing argument as a failure of unknown
+     * cause. If the engine cannot run the call at all (the callbacks cannot
+     * be read, or js_call_function() itself fails), nothing more can be
+     * delivered to JS and the promise stays pending.
      */
     if (
       js_get_reference_value(env, req->ctx, &ctx) == 0 &&
@@ -322,7 +335,10 @@ adde_binding__on_teardown(js_deferred_teardown_t *handle, void *data) {
  *                @c code is the libuv error name, e.g. @c "ECONNREFUSED"
  *
  * The per-request state lives in the returned ArrayBuffer. The binding keeps
- * it alive until @c onclose, so JS may drop the handle at any time.
+ * it alive until @c onclose, so JS may drop the handle at any time. JS must
+ * not detach it (e.g. with @c transfer()) or change its bytes while the
+ * request runs: libuv uses that memory directly. index.js keeps the handle
+ * private, so only code that calls this binding directly can do so.
  *
  * @param env  JS environment.
  * @param info Call information (arguments and @c this).
@@ -330,7 +346,9 @@ adde_binding__on_teardown(js_deferred_teardown_t *handle, void *data) {
  * @return The request handle (an ArrayBuffer) to pass to @c abort(), or
  *         @c NULL with a pending JS exception: TypeError for a wrong
  *         argument type, RangeError for a bad port or timeout, Error with
- *         @c code @c "EINVAL" for an invalid IP address.
+ *         @c code @c "EINVAL" for an invalid IP address, @c "E2BIG" for a
+ *         payload over @c UINT_MAX bytes, @c "ENOMEM" if the payload copy
+ *         cannot be allocated.
  */
 static js_value_t *
 adde_binding_start(js_env_t *env, js_callback_info_t *info) {
@@ -404,6 +422,15 @@ adde_binding_start(js_env_t *env, js_callback_info_t *info) {
 
   if (type != js_uint8array) {
     js_throw_type_error(env, "ERR_INVALID_ARG_TYPE", "data must be a Buffer or Uint8Array");
+    return NULL;
+  }
+
+  /*
+   * Same limit as adde_start() (uv_buf_t length on Windows), checked here
+   * so an oversized payload fails at once instead of being copied first.
+   */
+  if (data_len > UINT_MAX) {
+    adde_binding__throw_uv(env, UV_E2BIG);
     return NULL;
   }
 
@@ -490,6 +517,9 @@ adde_binding_start(js_env_t *env, js_callback_info_t *info) {
  * Cancels a running request. @c onclose then runs once with an Error whose
  * @c code is @c "ECANCELED". Safe to call more than once, or after the
  * request ended.
+ *
+ * The size and ::ADDE_BINDING_MAGIC checks catch a wrong argument passed by
+ * mistake; they cannot tell a forged ArrayBuffer from a real handle.
  *
  * @param env  JS environment.
  * @param info Call information; argument 0 is the handle returned by

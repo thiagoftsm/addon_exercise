@@ -286,6 +286,35 @@ npx bare mutation.js --js        # JS mutations only, about 45 seconds
 
 `mutation.js` plants known bugs, one at a time, in a temporary copy of the package. It rebuilds the addon for C bugs, runs `test.js`, and checks that the suite fails each time. It prints the tests that caught each bug. Run `npm run build` first; the repository itself is never modified.
 
+#### With sanitizers
+
+To catch memory errors, leaks and undefined behaviour in `binding.c` and `adde_core.c` while they run inside Bare, build the addon with a sanitizer and run `test.js` with the matching clang runtime preloaded. The Bare executable is not instrumented, so the runtime must be loaded first with `LD_PRELOAD`. `npm install` already provides both the runtime and the Bare executable. These commands were run on Linux x64; other platforms use different paths.
+
+```sh
+RT=node_modules/llvm-runtime-resources-linux/lib/x86_64-unknown-linux-gnu
+BARE=node_modules/bare-runtime-linux-x64/bin/bare
+
+# AddressSanitizer + LeakSanitizer
+rm -rf build prebuilds
+npx bare-make generate --debug --sanitize address
+npx bare-make build && npx bare-make install
+LD_PRELOAD=$RT/libclang_rt.asan.so ASAN_OPTIONS=detect_leaks=1 $BARE test.js
+
+# UndefinedBehaviorSanitizer
+rm -rf build prebuilds
+npx bare-make generate --debug --sanitize undefined
+npx bare-make build && npx bare-make install
+LD_PRELOAD=$RT/libclang_rt.ubsan_standalone.so UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 $BARE test.js
+
+# Back to the normal build
+rm -rf build prebuilds
+npm run build
+```
+
+Remove `build/` before each `generate`: `bare-make` keeps the settings of an existing build directory, so without `rm -rf` the addon is silently built without the sanitizer. To check that it is instrumented, `nm -D prebuilds/linux-x64/bare-addon-exercise.bare | grep -c __asan` (or `__ubsan`) must print a number above 0.
+
+The runtime is preloaded into the Bare executable itself, which is why these commands run `$BARE test.js` instead of `npm test`. Any sanitizer report stops the run with a non-zero exit code.
+
 ### Core tests (C tester)
 
 ```sh

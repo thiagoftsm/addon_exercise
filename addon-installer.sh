@@ -19,7 +19,7 @@
 #   --test        also run the tests: CLI --test (self-test), addon npm test
 #   --clean       remove every build output (build-cli/, build/, prebuilds/)
 #   CMAKE_ARGS    passed to cmake when configuring, e.g. -D ADDE_WERROR=OFF,
-#                 -D ADDE_ANALYZER=ON or --fresh
+#                 -D ADDE_ANALYZER=ON, -D ADDE_SANITIZE=ON or --fresh
 #
 # Pick the compiler for the CLI with CC, e.g.: CC=clang ./addon-installer.sh --cli --fresh
 #

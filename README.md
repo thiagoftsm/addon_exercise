@@ -233,6 +233,7 @@ Some servers treat the half-close as a hang-up and close the connection **withou
 | `ADDE_BUILD_CLI`                         | `OFF`   | Build the host CLI                         |
 | `ADDE_WERROR`                            | `ON`    | Treat warnings as errors                   |
 | `ADDE_ANALYZER`                          | `OFF`   | Compile with `-fanalyzer` (GCC only, slow) |
+| `ADDE_SANITIZE`                          | `OFF`   | Build the CLI with ASan, LSan and UBSan    |
 | `ADDE_UV_INCLUDE_DIR`, `ADDE_UV_LIBRARY` |         | Use a libuv that pkg-config can't find     |
 
 The warning flags are probed one by one, so GCC and Clang each get only those they support.
@@ -370,16 +371,30 @@ The modes are `fixed`, `echo`, `big`, `close`, `hang`, `drip`, `late`, `probe` a
 
 #### With sanitizers
 
-To catch memory errors, undefined behaviour and leaks in the core, the tester and the test server, build the CLI with ASan, UBSan and LeakSanitizer and run the same tests (GCC or Clang):
+To catch memory errors, leaks and undefined behaviour in the core (`adde_core.c`), the tester and the test server (`addon_exercise.c`), build the CLI with `-D ADDE_SANITIZE=ON` and run the same tests:
 
 ```sh
-cmake -S . -B build-asan -D ADDE_BUILD_ADDON=OFF -D ADDE_BUILD_CLI=ON -D CMAKE_BUILD_TYPE=Debug \
-  -D "CMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+cmake -S . -B build-asan -D ADDE_BUILD_ADDON=OFF -D ADDE_BUILD_CLI=ON \
+  -D CMAKE_BUILD_TYPE=Debug -D ADDE_SANITIZE=ON
 cmake --build build-asan
 ./build-asan/addon_exercise --test
+
+# or, in build-cli/ through the installer (--fresh drops the old settings)
+./addon-installer.sh --cli --test --fresh -D CMAKE_BUILD_TYPE=Debug -D ADDE_SANITIZE=ON
 ```
 
-Any report from a sanitizer stops the run with a non-zero exit code.
+The option adds, to the CLI only, for compiling and linking:
+
+| Flag                        | Catches                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `-fsanitize=address`        | out-of-bounds access, use after free, double free (AddressSanitizer); leaks at exit (LeakSanitizer) |
+| `-fsanitize=undefined`      | undefined behaviour, e.g. signed integer overflow, misaligned or NULL pointer use                   |
+| `-fno-sanitize-recover=all` | stop at the first report, so a run with a report never passes                                       |
+| `-fno-omit-frame-pointer`   | complete stack traces in the reports                                                                |
+
+CMake checks that each flag compiles and links before using it, and the configure step prints the flags in use (`Sanitizers for adde_cli: ...`). The addon is built with sanitizers through `bare-make` instead, see [Addon tests](#with-sanitizers).
+
+Any report from a sanitizer stops the run with a non-zero exit code. This was checked with GCC on Linux by planting, one at a time, a leak, a heap buffer overflow and a signed integer overflow in `addon_exercise.c`: each run failed with the matching report.
 
 ## License
 

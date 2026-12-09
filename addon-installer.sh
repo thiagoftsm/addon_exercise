@@ -15,7 +15,7 @@
 #   (no target)   build both, the CLI first
 #   --cli         build only the host CLI (needs cmake >= 3.20, a C compiler, libuv)
 #   --addon       build only the Bare addon (needs node/npm; cmake >= 4.0)
-#   --test        also run the tests: CLI --version, addon npm test
+#   --test        also run the tests: CLI --test (self-test), addon npm test
 #   --clean       remove every build output (build-cli/, build/, prebuilds/)
 #   CMAKE_ARGS    passed to cmake when configuring, e.g. -D ADDE_WERROR=OFF,
 #                 -D ADDE_ANALYZER=ON or --fresh
@@ -87,6 +87,11 @@ if [ "$build_cli" = 1 ]; then
 
   echo "==> [cli] build-cli/addon_exercise --version"
   ./build-cli/addon_exercise --version
+
+  if [ "$run_tests" = 1 ]; then
+    echo "==> [cli] build-cli/addon_exercise --test"
+    ./build-cli/addon_exercise --test
+  fi
 fi
 
 if [ "$build_addon" = 1 ]; then

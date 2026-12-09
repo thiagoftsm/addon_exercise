@@ -199,10 +199,10 @@ if(ADDE_BUILD_CLI)
   find_package(PkgConfig QUIET)
 
   if(PKG_CONFIG_FOUND)
-    pkg_check_modules(UV QUIET IMPORTED_TARGET libuv>=1.0.0)
+    pkg_check_modules(UV QUIET IMPORTED_TARGET libuv>=1.32.0)
 
     if(NOT UV_FOUND)
-      pkg_check_modules(UV QUIET IMPORTED_TARGET libuv-static>=1.0.0)
+      pkg_check_modules(UV QUIET IMPORTED_TARGET libuv-static>=1.32.0)
     endif()
   endif()
 

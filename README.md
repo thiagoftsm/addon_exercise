@@ -20,28 +20,29 @@ For more details on creating native addons for Bare, including a complete projec
 
 The project is built only with CMake, from one `CMakeLists.txt` with two targets. Both turn on strict compiler warnings with `-Werror`.
 
-| Target | What it is | Output |
-|---|---|---|
-| Bare addon | `binding.c`, loaded by `index.js` | `prebuilds/<platform>-<arch>/bare-addon-exercise.bare` |
-| Host CLI | `addon_exercise`, linked against the system [libuv](https://libuv.org) | `build-cli/addon_exercise` |
+| Target     | What it is                                                             | Output                                                 |
+| ---------- | ---------------------------------------------------------------------- | ------------------------------------------------------ |
+| Bare addon | `binding.c`, loaded by `index.js`                                      | `prebuilds/<platform>-<arch>/bare-addon-exercise.bare` |
+| Host CLI   | `addon_exercise`, linked against the system [libuv](https://libuv.org) | `build-cli/addon_exercise`                             |
 
 ### Quick build: `addon-installer.sh`
 
 ```sh
 ./addon-installer.sh          # build both: the CLI first, then the addon
-./addon-installer.sh --test   # also run the addon tests (npm test)
+./addon-installer.sh --test   # also run the tests (see Testing below)
 ```
 
-| Option | Effect |
-|---|---|
-| `--cli` | Build only the host CLI (CMake 3.20+, a C compiler, libuv) |
-| `--addon` | Build only the Bare addon (Node.js/npm, CMake 4.0+). Runs `npm install` first if needed. |
-| `--test` | After building, run `build-cli/addon_exercise --version` and `npm test` |
-| `--clean` | Remove every build output: `build-cli/`, `build/`, `prebuilds/` |
-| `-h`, `--help` | Show usage |
-| other arguments | Passed to cmake, e.g. `-D ADDE_WERROR=OFF`, `-D ADDE_ANALYZER=ON`, `--fresh` |
+| Option          | Effect                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| `--cli`         | Build only the host CLI (CMake 3.20+, a C compiler, libuv 1.32+)                                       |
+| `--addon`       | Build only the Bare addon (Node.js/npm, CMake 4.0+). Runs `npm install` first if needed.               |
+| `--test`        | After building, run the tests: `build-cli/addon_exercise --test` for the CLI, `npm test` for the addon |
+| `--clean`       | Remove every build output: `build-cli/`, `build/`, `prebuilds/`                                        |
+| `-h`, `--help`  | Show usage                                                                                             |
+| other arguments | Passed to cmake, e.g. `-D ADDE_WERROR=OFF`, `-D ADDE_ANALYZER=ON`, `--fresh`                           |
 
 For the addon, which is built by `bare-make`:
+
 - the script passes on only the `-D NAME=VALUE` definitions
 - `--fresh` becomes bare-make's `--no-cache`
 - other cmake arguments are skipped, with a message
@@ -57,6 +58,7 @@ npm test         # brittle-bare test.js
 ```
 
 The result is `prebuilds/<platform>-<arch>/bare-addon-exercise.bare`. `bare-make` downloads its own clang and the Bare headers.
+
 - It needs CMake 4.0 or newer.
 - On Windows it builds with `clang-cl`, which also needs Visual Studio Build Tools and the Windows SDK.
 
@@ -81,47 +83,158 @@ Every option is optional. Without any, the program connects to `127.0.0.1:18888`
 ./build-cli/addon_exercise < request   # same as: --ip 127.0.0.1 --port 18888 --timeout 5000 --half-close
 ```
 
-| Option | Meaning | Default |
-|---|---|---|
-| `-i`, `--ip ADDRESS` | IPv4 or IPv6 literal. No DNS lookup, so use `127.0.0.1` or `::1`, not `localhost`. | `127.0.0.1` |
-| `-p`, `--port PORT` | TCP port, 1–65535 | `18888` |
-| `-t`, `--timeout MS` | Idle timeout in milliseconds; `0` disables it | `5000` (5 s) |
-| `-s`, `--half-close` | Shut down the write side after sending (see below) | on |
-| `-S`, `--no-half-close` | Keep the write side open after sending (like `ncat --no-shutdown`) | |
-| `-h`, `--help` / `-v`, `--version` | Show help or versions | |
+| Option                             | Meaning                                                                            | Default      |
+| ---------------------------------- | ---------------------------------------------------------------------------------- | ------------ |
+| `-i`, `--ip ADDRESS`               | IPv4 or IPv6 literal. No DNS lookup, so use `127.0.0.1` or `::1`, not `localhost`. | `127.0.0.1`  |
+| `-p`, `--port PORT`                | TCP port, 1–65535                                                                  | `18888`      |
+| `-t`, `--timeout MS`               | Idle timeout in milliseconds; `0` disables it                                      | `5000` (5 s) |
+| `-s`, `--half-close`               | Shut down the write side after sending (see below)                                 | on           |
+| `-S`, `--no-half-close`            | Keep the write side open after sending (like `ncat --no-shutdown`)                 |              |
+| `-h`, `--help` / `-v`, `--version` | Show help or versions                                                              |              |
 
 The defaults are defined as `ADDE_DEFAULT_*` in `addon_exercise.h`, and `--help` shows the same values.
 
-Options are parsed with `getopt_long_only()`, so long options also work with a single dash (`-ip`, `-port`). Exit codes: `0` success, `2` usage error.
+Options are parsed with `getopt_long_only()`, so long options also work with a single dash (`-ip`, `-port`). Exit codes: `0` success, `1` network or I/O error (the libuv error name is printed, e.g. `ECONNREFUSED`), `2` usage error or invalid address.
 
 **Half-close is on by default, as in common netcat-style tools.** After writing the request, the program tells the server it has finished sending (`uv_shutdown`), then keeps reading until the server closes the connection. We tested how other tools behave by default on 2026-12-08:
 
-| Tool | Half-closes by default? |
-|---|---|
-| `ncat` (Nmap) | yes; `--no-shutdown` turns it off |
-| `socat` | yes |
-| traditional `nc` (`-q`) | yes |
-| Node `socket.end(data)` | yes |
-| `curl` and other HTTP clients | no |
+| Tool                          | Half-closes by default?           |
+| ----------------------------- | --------------------------------- |
+| `ncat` (Nmap)                 | yes; `--no-shutdown` turns it off |
+| `socat`                       | yes                               |
+| traditional `nc` (`-q`)       | yes                               |
+| Node `socket.end(data)`       | yes                               |
+| `curl` and other HTTP clients | no                                |
 
 Some servers treat the half-close as a hang-up and close the connection **without replying**. Cloudflare's `1.1.1.1:80` is one: with the default you get an empty response, and with `--no-half-close` you get `301 Moved Permanently`. `ncat`, `socat` and `nc` get nothing from it either. When a server returns nothing, try again with `--no-half-close`.
 
-> Work in progress: the program currently only parses and prints its options.
-
 ### CMake options
 
-| Option | Default | Effect |
-|---|---|---|
-| `ADDE_BUILD_ADDON` | `ON` | Build the Bare addon (needs `npm install`) |
-| `ADDE_BUILD_CLI` | `OFF` | Build the host CLI |
-| `ADDE_WERROR` | `ON` | Treat warnings as errors |
-| `ADDE_ANALYZER` | `OFF` | Compile with `-fanalyzer` (GCC only, slow) |
-| `ADDE_UV_INCLUDE_DIR`, `ADDE_UV_LIBRARY` | | Use a libuv that pkg-config can't find |
+| Option                                   | Default | Effect                                     |
+| ---------------------------------------- | ------- | ------------------------------------------ |
+| `ADDE_BUILD_ADDON`                       | `ON`    | Build the Bare addon (needs `npm install`) |
+| `ADDE_BUILD_CLI`                         | `OFF`   | Build the host CLI                         |
+| `ADDE_WERROR`                            | `ON`    | Treat warnings as errors                   |
+| `ADDE_ANALYZER`                          | `OFF`   | Compile with `-fanalyzer` (GCC only, slow) |
+| `ADDE_UV_INCLUDE_DIR`, `ADDE_UV_LIBRARY` |         | Use a libuv that pkg-config can't find     |
 
 The warning flags are probed one by one, so GCC and Clang each get only those they support. With `clang-cl` or MSVC the build uses `/W4` instead.
 
 If pkg-config isn't available, CMake looks for the library directly (`uv`) and adds the system libraries the host needs. That covers Linux, the BSDs, macOS and Windows.
 
-### Development plan
+## Testing
+
+There are two test suites. Each needs its own build first.
+
+| Suite | Tests                                                           | Run with                            |
+| ----- | --------------------------------------------------------------- | ----------------------------------- |
+| Addon | the JS API, through `index.js` → `binding.c` → `adde_core.c`    | `npm test`                          |
+| Core  | `adde_core.c` and the CLI's option parser, through the C tester | `./build-cli/addon_exercise --test` |
+
+Both run against local servers they start themselves, so they need no network. The live test against `1.1.1.1:80` is skipped unless you ask for it.
+
+Build and run everything:
+
+```sh
+./addon-installer.sh --test
+```
+
+### Addon tests (brittle)
+
+```sh
+npm install
+npm run build                    # the tests load prebuilds/
+npm test                         # brittle-bare test.js
+TCPCAT_NETWORK=1 npm test        # also test against 1.1.1.1:80
+```
+
+`test.js` starts local TCP servers with `bare-tcp` and checks:
+
+- replies: fixed, echo, 5 MB, binary, empty
+- data types: string, Buffer, typed arrays, DataView
+- half-close on and off
+- errors: `ECONNREFUSED`, `ETIMEDOUT`, `ECONNRESET`
+- the idle timeout
+- invalid arguments: always a rejected promise, never a synchronous throw
+- 50 requests at once
+- IPv6
+- exiting Bare mid-request, in a child process
+
+#### Mutation check
+
+```sh
+npm run test:mutation            # JS and C mutations, about 2 minutes
+npx bare mutation.js --js        # JS mutations only, about 45 seconds
+```
+
+`mutation.js` plants known bugs, one at a time, in a temporary copy of the package. It rebuilds the addon for C bugs, runs `test.js`, and checks that the suite fails each time. It prints the tests that caught each bug. Run `npm run build` first; the repository itself is never modified.
+
+### Core tests (C tester)
+
+```sh
+./addon-installer.sh --cli --test             # build the CLI and run every test
+./build-cli/addon_exercise --test             # run every test
+./build-cli/addon_exercise --test reset big   # run only the named tests
+ADDE_NETWORK=1 ./build-cli/addon_exercise --test   # also test against 1.1.1.1:80
+```
+
+`--test` needs nothing besides the tester: no shell scripts, Python or other tools. Each test runs on a fresh libuv loop in one process:
+
+- a built-in **test server** runs on the loop
+- the core runs on the same loop as the client (`adde_start()`)
+- the results are compared in memory
+
+The test server uses libuv directly and shares no code with `adde_core.c`, so the code under test is never at both ends of a connection.
+
+The report is in [TAP](https://testanything.org) format:
+
+```
+TAP version 13
+ok 1 - parse_defaults
+...
+ok 21 - network # SKIP set ADDE_NETWORK=1 to run
+1..21
+# all passed
+```
+
+A failed check prints a `# failed: ...` line, for example `# failed: status: got ECONNRESET, expected 0`. Exit codes: `0` all passed (skips allowed), `1` a test failed, `2` unknown test name (the valid names are listed).
+
+| Test                                                           | Checks                                                                                                     |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `parse_defaults`, `parse_values`, `parse_help`, `parse_errors` | `adde_parse()`: defaults; short, long and single-dash options; `--help`/`--version`; invalid command lines |
+| `start_errors`                                                 | `adde_start()` rejects a bad IP or port without calling `on_close`                                         |
+| `fixed`, `echo`, `big`, `close`                                | the reply arrives byte for byte: fixed with binary bytes, echoed, 5 MiB in order, empty                    |
+| `request_bytes`, `empty_request`                               | the request is sent unchanged: the malformed request from the exercise, binary bytes, nothing at all       |
+| `half_close`, `no_half_close`                                  | whether the server sees EOF after the request                                                              |
+| `refused`, `timeout`, `idle_timeout`, `no_timeout`             | `ECONNREFUSED`; `ETIMEDOUT` after about 300 ms; each chunk restarts the timeout; `0` turns it off          |
+| `reset`, `abort`                                               | a reset by the server gives `ECONNRESET`; `adde_abort()` gives `ECANCELED` once                            |
+| `ipv6`                                                         | IPv6 loopback `::1` (skipped if unavailable)                                                               |
+| `network`                                                      | `1.1.1.1:80` replies `301` without half-close and nothing with it (only with `ADDE_NETWORK=1`)             |
+
+Every exchange also checks that `on_close` ran exactly once, and that the server received the request byte for byte.
+
+To try the test server by hand, run it alone with `--serve MODE`. It prints its port, serves one connection, then exits:
+
+```sh
+./build-cli/addon_exercise --serve echo        # prints e.g. 41237
+printf 'hello' | ./build-cli/addon_exercise --port 41237
+```
+
+The modes are `fixed`, `echo`, `big`, `close`, `hang`, `drip`, `late`, `probe` and `reset`; `--help` describes them.
+
+#### With sanitizers
+
+To catch memory errors, undefined behaviour and leaks in the core, the tester and the test server, build the CLI with ASan, UBSan and LeakSanitizer and run the same tests (GCC or Clang):
+
+```sh
+cmake -S . -B build-asan -D ADDE_BUILD_ADDON=OFF -D ADDE_BUILD_CLI=ON -D CMAKE_BUILD_TYPE=Debug \
+  -D "CMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+cmake --build build-asan
+./build-asan/addon_exercise --test
+```
+
+Any report from a sanitizer stops the run with a non-zero exit code.
+
+## Development plan
 
 See [STEP_BY_STEP.md](STEP_BY_STEP.md).

@@ -51,7 +51,7 @@ Licenses by file:
 
   GPL-3.0-or-later (Thiago Marques): every other file, including
     adde_core.c, adde_core.h, addon_exercise.c, addon_exercise.h, index.js,
-    test.js, mutation.js, addon-installer.sh and STEP_BY_STEP.md.
+    test.js, mutation.js and addon-installer.sh.
 
 Each source file that can hold a comment starts with an
 SPDX-License-Identifier line naming its license.

@@ -66,7 +66,7 @@ typedef enum {
  * valid for as long as @c argv does.
  */
 typedef struct adde_options_s {
-  const char *ip;          /**< @c --ip: IPv4/IPv6 literal (checked later, step 1b.2). Default ::ADDE_DEFAULT_IP. With @c --serve, the address to listen on. */
+  const char *ip;          /**< @c --ip: IPv4/IPv6 literal (checked by adde_start(), not here). Default ::ADDE_DEFAULT_IP. With @c --serve, the address to listen on. */
   int port;                /**< @c --port: TCP port, 1..65535. Default ::ADDE_DEFAULT_PORT. Not used by @c --serve, which takes an ephemeral port. */
   uint64_t timeout_ms;     /**< @c --timeout: idle timeout in milliseconds, 0 = none. Default ::ADDE_DEFAULT_TIMEOUT_MS. */
   int half_close;          /**< Non-zero to shut down the write side after sending. Default ::ADDE_DEFAULT_HALF_CLOSE (on); @c --no-half-close clears it. */

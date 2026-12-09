@@ -350,10 +350,6 @@ cmake --build build-asan
 
 Any report from a sanitizer stops the run with a non-zero exit code.
 
-## Development plan
-
-See [STEP_BY_STEP.md](STEP_BY_STEP.md).
-
 ## License
 
 Copyright (C) 2026 Thiago Marques.
@@ -366,7 +362,7 @@ Some files come from Holepunch Inc and keep their [Apache License 2.0](LICENSE-A
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Apache-2.0` (Holepunch)          | `.clang-format`, `binding.js`, `.gitattributes`, `.prettierrc`                                                                                                               |
 | `GPL-3.0-or-later AND Apache-2.0` | started from Holepunch material, then extended: `binding.c`, `CMakeLists.txt`, `package.json`, `.gitignore`, and this README (the exercise text at the top is from the gist) |
-| `GPL-3.0-or-later`                | everything else: `adde_core.*`, `addon_exercise.*`, `index.js`, `test.js`, `mutation.js`, `addon-installer.sh`, `STEP_BY_STEP.md`                                            |
+| `GPL-3.0-or-later`                | everything else: `adde_core.*`, `addon_exercise.*`, `index.js`, `test.js`, `mutation.js`, `addon-installer.sh`                                                               |
 
 Each file that can hold a comment names its license in an `SPDX-License-Identifier` line. [NOTICE](NOTICE) has the full attribution.
 

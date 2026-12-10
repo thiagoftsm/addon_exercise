@@ -233,6 +233,7 @@ Some servers treat the half-close as a hang-up and close the connection **withou
 | `ADDE_BUILD_CLI`                         | `OFF`   | Build the host CLI                         |
 | `ADDE_WERROR`                            | `ON`    | Treat warnings as errors                   |
 | `ADDE_ANALYZER`                          | `OFF`   | Compile with `-fanalyzer` (GCC only, slow) |
+| `ADDE_SANITIZE`                          | `OFF`   | Build the CLI with ASan, LSan and UBSan    |
 | `ADDE_UV_INCLUDE_DIR`, `ADDE_UV_LIBRARY` |         | Use a libuv that pkg-config can't find     |
 
 The warning flags are probed one by one, so GCC and Clang each get only those they support.
@@ -285,6 +286,35 @@ npx bare mutation.js --js        # JS mutations only, about 45 seconds
 ```
 
 `mutation.js` plants known bugs, one at a time, in a temporary copy of the package. It rebuilds the addon for C bugs, runs `test.js`, and checks that the suite fails each time. It prints the tests that caught each bug. Run `npm run build` first; the repository itself is never modified.
+
+#### With sanitizers
+
+To catch memory errors, leaks and undefined behaviour in `binding.c` and `adde_core.c` while they run inside Bare, build the addon with a sanitizer and run `test.js` with the matching clang runtime preloaded. The Bare executable is not instrumented, so the runtime must be loaded first with `LD_PRELOAD`. `npm install` already provides both the runtime and the Bare executable. These commands were run on Linux x64; other platforms use different paths.
+
+```sh
+RT=node_modules/llvm-runtime-resources-linux/lib/x86_64-unknown-linux-gnu
+BARE=node_modules/bare-runtime-linux-x64/bin/bare
+
+# AddressSanitizer + LeakSanitizer
+rm -rf build prebuilds
+npx bare-make generate --debug --sanitize address
+npx bare-make build && npx bare-make install
+LD_PRELOAD=$RT/libclang_rt.asan.so ASAN_OPTIONS=detect_leaks=1 $BARE test.js
+
+# UndefinedBehaviorSanitizer
+rm -rf build prebuilds
+npx bare-make generate --debug --sanitize undefined
+npx bare-make build && npx bare-make install
+LD_PRELOAD=$RT/libclang_rt.ubsan_standalone.so UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 $BARE test.js
+
+# Back to the normal build
+rm -rf build prebuilds
+npm run build
+```
+
+Remove `build/` before each `generate`: `bare-make` keeps the settings of an existing build directory, so without `rm -rf` the addon is silently built without the sanitizer. To check that it is instrumented, `nm -D prebuilds/linux-x64/bare-addon-exercise.bare | grep -c __asan` (or `__ubsan`) must print a number above 0.
+
+The runtime is preloaded into the Bare executable itself, which is why these commands run `$BARE test.js` instead of `npm test`. Any sanitizer report stops the run with a non-zero exit code.
 
 ### Core tests (C tester)
 
@@ -341,16 +371,30 @@ The modes are `fixed`, `echo`, `big`, `close`, `hang`, `drip`, `late`, `probe` a
 
 #### With sanitizers
 
-To catch memory errors, undefined behaviour and leaks in the core, the tester and the test server, build the CLI with ASan, UBSan and LeakSanitizer and run the same tests (GCC or Clang):
+To catch memory errors, leaks and undefined behaviour in the core (`adde_core.c`), the tester and the test server (`addon_exercise.c`), build the CLI with `-D ADDE_SANITIZE=ON` and run the same tests:
 
 ```sh
-cmake -S . -B build-asan -D ADDE_BUILD_ADDON=OFF -D ADDE_BUILD_CLI=ON -D CMAKE_BUILD_TYPE=Debug \
-  -D "CMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+cmake -S . -B build-asan -D ADDE_BUILD_ADDON=OFF -D ADDE_BUILD_CLI=ON \
+  -D CMAKE_BUILD_TYPE=Debug -D ADDE_SANITIZE=ON
 cmake --build build-asan
 ./build-asan/addon_exercise --test
+
+# or, in build-cli/ through the installer (--fresh drops the old settings)
+./addon-installer.sh --cli --test --fresh -D CMAKE_BUILD_TYPE=Debug -D ADDE_SANITIZE=ON
 ```
 
-Any report from a sanitizer stops the run with a non-zero exit code.
+The option adds, to the CLI only, for compiling and linking:
+
+| Flag                        | Catches                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `-fsanitize=address`        | out-of-bounds access, use after free, double free (AddressSanitizer); leaks at exit (LeakSanitizer) |
+| `-fsanitize=undefined`      | undefined behaviour, e.g. signed integer overflow, misaligned or NULL pointer use                   |
+| `-fno-sanitize-recover=all` | stop at the first report, so a run with a report never passes                                       |
+| `-fno-omit-frame-pointer`   | complete stack traces in the reports                                                                |
+
+CMake checks that each flag compiles and links before using it, and the configure step prints the flags in use (`Sanitizers for adde_cli: ...`). The addon is built with sanitizers through `bare-make` instead, see [Addon tests](#with-sanitizers).
+
+Any report from a sanitizer stops the run with a non-zero exit code. This was checked with GCC on Linux by planting, one at a time, a leak, a heap buffer overflow and a signed integer overflow in `addon_exercise.c`: each run failed with the matching report.
 
 ## License
 

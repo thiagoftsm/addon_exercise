@@ -22,6 +22,9 @@
 #   ADDE_BUILD_CLI    build the host CLI (default OFF)
 #   ADDE_WERROR       treat compiler warnings as errors (default ON)
 #   ADDE_ANALYZER     add GCC's static analyzer, -fanalyzer (default OFF, slow)
+#   ADDE_SANITIZE     build the CLI with AddressSanitizer (with LeakSanitizer
+#                     where available) and UndefinedBehaviorSanitizer
+#                     (default OFF). The addon uses bare-make's --sanitize.
 
 # 3.20 is enough for the CLI. The range makes CMake 4.x apply the same policies
 # as the template's cmake_minimum_required(VERSION 4.0).
@@ -31,6 +34,7 @@ option(ADDE_BUILD_ADDON "Build the Bare addon (needs npm install)" ON)
 option(ADDE_BUILD_CLI "Build the host CLI against the system libuv" OFF)
 option(ADDE_WERROR "Treat compiler warnings as errors" ON)
 option(ADDE_ANALYZER "Compile with GCC's -fanalyzer (slow)" OFF)
+option(ADDE_SANITIZE "Build the CLI with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 if(NOT ADDE_BUILD_ADDON AND NOT ADDE_BUILD_CLI)
   message(FATAL_ERROR "Nothing to build: enable ADDE_BUILD_ADDON and/or ADDE_BUILD_CLI")
@@ -157,6 +161,54 @@ function(adde_target_warnings target)
   endif()
 endfunction()
 
+# Sanitizers -----------------------------------------------------------------
+
+#[[
+Add AddressSanitizer and UndefinedBehaviorSanitizer to `target`, for both
+compiling and linking.
+
+Each flag is probed with a real compile and link, so a compiler or system
+without one of the runtimes gets the others, and a warning says what is
+missing. -fno-sanitize-recover=all makes the first report stop the program
+with a non-zero exit code, so a test run cannot pass with a report in it.
+LeakSanitizer comes with AddressSanitizer on Linux; it checks for leaks when
+the program exits.
+#]]
+function(adde_target_sanitizers target)
+  if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    message(WARNING "ADDE_SANITIZE: not supported with MSVC or clang-cl; building without sanitizers")
+    return()
+  endif()
+
+  set(adde_sanitize_flags
+    -fsanitize=address
+    -fsanitize=undefined
+    -fno-sanitize-recover=all
+    -fno-omit-frame-pointer
+  )
+
+  set(adde_enabled "")
+
+  foreach(flag IN LISTS adde_sanitize_flags)
+    string(MAKE_C_IDENTIFIER "ADDE_HAS${flag}" var)
+
+    # The runtime must link too, not only compile.
+    set(CMAKE_REQUIRED_LINK_OPTIONS ${flag})
+    check_c_compiler_flag(${flag} ${var})
+    unset(CMAKE_REQUIRED_LINK_OPTIONS)
+
+    if(${var})
+      target_compile_options(${target} PRIVATE ${flag})
+      target_link_options(${target} PRIVATE ${flag})
+      list(APPEND adde_enabled ${flag})
+    else()
+      message(WARNING "ADDE_SANITIZE: ${flag} is not supported by this compiler or system; skipped")
+    endif()
+  endforeach()
+
+  message(STATUS "Sanitizers for ${target}: ${adde_enabled}")
+endfunction()
+
 # Bare addon -----------------------------------------------------------------
 
 if(ADDE_BUILD_ADDON)
@@ -264,6 +316,10 @@ if(ADDE_BUILD_CLI)
   target_link_libraries(adde_cli PRIVATE ${adde_uv})
 
   adde_target_warnings(adde_cli)
+
+  if(ADDE_SANITIZE)
+    adde_target_sanitizers(adde_cli)
+  endif()
 
   install(TARGETS adde_cli RUNTIME DESTINATION bin)
 endif()
